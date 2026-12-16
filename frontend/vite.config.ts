@@ -9,6 +9,9 @@ export default defineConfig({
   build: {
     outDir: "../backend/app/frontend",
     emptyOutDir: true,
+    // ECharts (~700 kB, ~235 kB gzip) is one chunk shared by the chart routes
+    // and only fetched when one of them is opened
+    chunkSizeWarningLimit: 800,
   },
   resolve: {
     alias: {

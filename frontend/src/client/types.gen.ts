@@ -5,6 +5,770 @@ export type ClientOptions = {
 };
 
 /**
+ * ActivitiesPublic
+ */
+export type ActivitiesPublic = {
+    /**
+     * Data
+     */
+    data: Array<ActivityPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * ActivityDetail
+ */
+export type ActivityDetail = {
+    /**
+     * Sport
+     */
+    sport?: string;
+    /**
+     * Device
+     */
+    device?: string | null;
+    /**
+     * Start Time
+     */
+    start_time: string;
+    /**
+     * Workout Type Auto
+     */
+    workout_type_auto?: string;
+    /**
+     * Elapsed Time S
+     */
+    elapsed_time_s?: number;
+    /**
+     * Moving Time S
+     */
+    moving_time_s?: number;
+    /**
+     * Distance M
+     */
+    distance_m?: number;
+    /**
+     * Calories
+     */
+    calories?: number | null;
+    /**
+     * Elevation Gain M
+     */
+    elevation_gain_m?: number | null;
+    /**
+     * Elevation Loss M
+     */
+    elevation_loss_m?: number | null;
+    /**
+     * Altitude Min M
+     */
+    altitude_min_m?: number | null;
+    /**
+     * Altitude Max M
+     */
+    altitude_max_m?: number | null;
+    /**
+     * Avg Speed Mps
+     */
+    avg_speed_mps?: number | null;
+    /**
+     * Max Speed Mps
+     */
+    max_speed_mps?: number | null;
+    /**
+     * Gap Speed Mps
+     */
+    gap_speed_mps?: number | null;
+    /**
+     * Pace Variability Pct
+     */
+    pace_variability_pct?: number | null;
+    /**
+     * Split Type
+     */
+    split_type?: string | null;
+    /**
+     * Avg Hr
+     */
+    avg_hr?: number | null;
+    /**
+     * Max Hr
+     */
+    max_hr?: number | null;
+    /**
+     * Avg Cadence Spm
+     */
+    avg_cadence_spm?: number | null;
+    /**
+     * Max Cadence Spm
+     */
+    max_cadence_spm?: number | null;
+    /**
+     * Avg Stride M
+     */
+    avg_stride_m?: number | null;
+    /**
+     * Avg Power W
+     */
+    avg_power_w?: number | null;
+    /**
+     * Max Power W
+     */
+    max_power_w?: number | null;
+    /**
+     * Normalized Power W
+     */
+    normalized_power_w?: number | null;
+    /**
+     * Efficiency Factor
+     */
+    efficiency_factor?: number | null;
+    /**
+     * Decoupling Pct
+     */
+    decoupling_pct?: number | null;
+    /**
+     * Trimp
+     */
+    trimp?: number | null;
+    /**
+     * Training Load
+     */
+    training_load?: number | null;
+    /**
+     * Intensity Factor
+     */
+    intensity_factor?: number | null;
+    /**
+     * Vo2Max Estimate
+     */
+    vo2max_estimate?: number | null;
+    /**
+     * Has Gps
+     */
+    has_gps?: boolean;
+    /**
+     * Has Hr
+     */
+    has_hr?: boolean;
+    /**
+     * Has Power
+     */
+    has_power?: boolean;
+    /**
+     * Has Cadence
+     */
+    has_cadence?: boolean;
+    /**
+     * Has Altitude
+     */
+    has_altitude?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+    /**
+     * Workout Type
+     */
+    workout_type?: string;
+    /**
+     * Rpe
+     */
+    rpe?: number | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Source Filename
+     */
+    source_filename?: string | null;
+    /**
+     * Hr Zones S
+     */
+    hr_zones_s?: Array<number> | null;
+    /**
+     * Pace Zones S
+     */
+    pace_zones_s?: Array<number> | null;
+    /**
+     * Power Zones S
+     */
+    power_zones_s?: Array<number> | null;
+    /**
+     * Best Efforts
+     */
+    best_efforts?: {
+        [key: string]: BestEffort;
+    } | null;
+    /**
+     * Route Preview
+     */
+    route_preview?: Array<Array<number>> | null;
+    /**
+     * Laps
+     */
+    laps: Array<LapPublic>;
+    /**
+     * Splits
+     */
+    splits: Array<Split>;
+    /**
+     * Insights
+     */
+    insights: Array<Insight>;
+    /**
+     * Mean Max Power
+     */
+    mean_max_power?: {
+        [key: string]: number;
+    } | null;
+    /**
+     * Mean Max Speed
+     */
+    mean_max_speed?: {
+        [key: string]: number;
+    } | null;
+    /**
+     * Hr Zone Bands
+     */
+    hr_zone_bands: Array<ZoneBand>;
+    /**
+     * Pace Zone Bands
+     */
+    pace_zone_bands: Array<ZoneBand>;
+    /**
+     * Power Zone Bands
+     */
+    power_zone_bands: Array<ZoneBand>;
+};
+
+/**
+ * ActivityPoint
+ */
+export type ActivityPoint = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Start Time
+     */
+    start_time: string;
+    /**
+     * Workout Type
+     */
+    workout_type: string;
+    /**
+     * Distance M
+     */
+    distance_m: number;
+    /**
+     * Moving Time S
+     */
+    moving_time_s: number;
+    /**
+     * Avg Speed Mps
+     */
+    avg_speed_mps?: number | null;
+    /**
+     * Gap Speed Mps
+     */
+    gap_speed_mps?: number | null;
+    /**
+     * Avg Hr
+     */
+    avg_hr?: number | null;
+    /**
+     * Avg Cadence Spm
+     */
+    avg_cadence_spm?: number | null;
+    /**
+     * Avg Power W
+     */
+    avg_power_w?: number | null;
+    /**
+     * Efficiency Factor
+     */
+    efficiency_factor?: number | null;
+    /**
+     * Decoupling Pct
+     */
+    decoupling_pct?: number | null;
+    /**
+     * Vo2Max Estimate
+     */
+    vo2max_estimate?: number | null;
+    /**
+     * Training Load
+     */
+    training_load?: number | null;
+};
+
+/**
+ * ActivityPoints
+ */
+export type ActivityPoints = {
+    /**
+     * Data
+     */
+    data: Array<ActivityPoint>;
+};
+
+/**
+ * ActivityPublic
+ */
+export type ActivityPublic = {
+    /**
+     * Sport
+     */
+    sport?: string;
+    /**
+     * Device
+     */
+    device?: string | null;
+    /**
+     * Start Time
+     */
+    start_time: string;
+    /**
+     * Workout Type Auto
+     */
+    workout_type_auto?: string;
+    /**
+     * Elapsed Time S
+     */
+    elapsed_time_s?: number;
+    /**
+     * Moving Time S
+     */
+    moving_time_s?: number;
+    /**
+     * Distance M
+     */
+    distance_m?: number;
+    /**
+     * Calories
+     */
+    calories?: number | null;
+    /**
+     * Elevation Gain M
+     */
+    elevation_gain_m?: number | null;
+    /**
+     * Elevation Loss M
+     */
+    elevation_loss_m?: number | null;
+    /**
+     * Altitude Min M
+     */
+    altitude_min_m?: number | null;
+    /**
+     * Altitude Max M
+     */
+    altitude_max_m?: number | null;
+    /**
+     * Avg Speed Mps
+     */
+    avg_speed_mps?: number | null;
+    /**
+     * Max Speed Mps
+     */
+    max_speed_mps?: number | null;
+    /**
+     * Gap Speed Mps
+     */
+    gap_speed_mps?: number | null;
+    /**
+     * Pace Variability Pct
+     */
+    pace_variability_pct?: number | null;
+    /**
+     * Split Type
+     */
+    split_type?: string | null;
+    /**
+     * Avg Hr
+     */
+    avg_hr?: number | null;
+    /**
+     * Max Hr
+     */
+    max_hr?: number | null;
+    /**
+     * Avg Cadence Spm
+     */
+    avg_cadence_spm?: number | null;
+    /**
+     * Max Cadence Spm
+     */
+    max_cadence_spm?: number | null;
+    /**
+     * Avg Stride M
+     */
+    avg_stride_m?: number | null;
+    /**
+     * Avg Power W
+     */
+    avg_power_w?: number | null;
+    /**
+     * Max Power W
+     */
+    max_power_w?: number | null;
+    /**
+     * Normalized Power W
+     */
+    normalized_power_w?: number | null;
+    /**
+     * Efficiency Factor
+     */
+    efficiency_factor?: number | null;
+    /**
+     * Decoupling Pct
+     */
+    decoupling_pct?: number | null;
+    /**
+     * Trimp
+     */
+    trimp?: number | null;
+    /**
+     * Training Load
+     */
+    training_load?: number | null;
+    /**
+     * Intensity Factor
+     */
+    intensity_factor?: number | null;
+    /**
+     * Vo2Max Estimate
+     */
+    vo2max_estimate?: number | null;
+    /**
+     * Has Gps
+     */
+    has_gps?: boolean;
+    /**
+     * Has Hr
+     */
+    has_hr?: boolean;
+    /**
+     * Has Power
+     */
+    has_power?: boolean;
+    /**
+     * Has Cadence
+     */
+    has_cadence?: boolean;
+    /**
+     * Has Altitude
+     */
+    has_altitude?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+    /**
+     * Workout Type
+     */
+    workout_type?: string;
+    /**
+     * Rpe
+     */
+    rpe?: number | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Source Filename
+     */
+    source_filename?: string | null;
+    /**
+     * Hr Zones S
+     */
+    hr_zones_s?: Array<number> | null;
+    /**
+     * Pace Zones S
+     */
+    pace_zones_s?: Array<number> | null;
+    /**
+     * Power Zones S
+     */
+    power_zones_s?: Array<number> | null;
+    /**
+     * Best Efforts
+     */
+    best_efforts?: {
+        [key: string]: BestEffort;
+    } | null;
+    /**
+     * Route Preview
+     */
+    route_preview?: Array<Array<number>> | null;
+};
+
+/**
+ * ActivityStreams
+ *
+ * Columnar telemetry. ``None`` entries mean "no sample".
+ */
+export type ActivityStreams = {
+    /**
+     * Time S
+     */
+    time_s: Array<number>;
+    /**
+     * Distance M
+     */
+    distance_m: Array<number>;
+    /**
+     * Latitude
+     */
+    latitude?: Array<number | null> | null;
+    /**
+     * Longitude
+     */
+    longitude?: Array<number | null> | null;
+    /**
+     * Altitude M
+     */
+    altitude_m?: Array<number | null> | null;
+    /**
+     * Heart Rate
+     */
+    heart_rate?: Array<number | null> | null;
+    /**
+     * Speed Mps
+     */
+    speed_mps?: Array<number | null> | null;
+    /**
+     * Cadence Spm
+     */
+    cadence_spm?: Array<number | null> | null;
+    /**
+     * Power W
+     */
+    power_w?: Array<number | null> | null;
+    /**
+     * Grade Pct
+     */
+    grade_pct?: Array<number | null> | null;
+    /**
+     * Gap Speed Mps
+     */
+    gap_speed_mps?: Array<number | null> | null;
+    /**
+     * Stride M
+     */
+    stride_m?: Array<number | null> | null;
+    /**
+     * Moving
+     */
+    moving: Array<boolean>;
+};
+
+/**
+ * ActivityUpdate
+ */
+export type ActivityUpdate = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+    /**
+     * Workout Type
+     */
+    workout_type?: 'recovery' | 'easy' | 'long' | 'tempo' | 'intervals' | 'race' | null;
+    /**
+     * Rpe
+     */
+    rpe?: number | null;
+};
+
+/**
+ * AthleteProfilePublic
+ */
+export type AthleteProfilePublic = {
+    /**
+     * Sex
+     */
+    sex?: string | null;
+    /**
+     * Birth Year
+     */
+    birth_year?: number | null;
+    /**
+     * Weight Kg
+     */
+    weight_kg?: number | null;
+    /**
+     * Height Cm
+     */
+    height_cm?: number | null;
+    /**
+     * Max Hr
+     */
+    max_hr?: number | null;
+    /**
+     * Resting Hr
+     */
+    resting_hr?: number | null;
+    /**
+     * Lthr
+     */
+    lthr?: number | null;
+    /**
+     * Threshold Speed Mps
+     */
+    threshold_speed_mps?: number | null;
+    /**
+     * Critical Power W
+     */
+    critical_power_w?: number | null;
+    /**
+     * Hr Zone Method
+     */
+    hr_zone_method?: string;
+    effective: EffectiveThresholds;
+    /**
+     * Hr Zones
+     */
+    hr_zones: Array<ZoneBand>;
+    /**
+     * Pace Zones
+     */
+    pace_zones: Array<ZoneBand>;
+    /**
+     * Power Zones
+     */
+    power_zones: Array<ZoneBand>;
+};
+
+/**
+ * AthleteProfileUpdate
+ */
+export type AthleteProfileUpdate = {
+    /**
+     * Sex
+     */
+    sex?: 'male' | 'female' | null;
+    /**
+     * Birth Year
+     */
+    birth_year?: number | null;
+    /**
+     * Weight Kg
+     */
+    weight_kg?: number | null;
+    /**
+     * Height Cm
+     */
+    height_cm?: number | null;
+    /**
+     * Max Hr
+     */
+    max_hr?: number | null;
+    /**
+     * Resting Hr
+     */
+    resting_hr?: number | null;
+    /**
+     * Lthr
+     */
+    lthr?: number | null;
+    /**
+     * Threshold Speed Mps
+     */
+    threshold_speed_mps?: number | null;
+    /**
+     * Critical Power W
+     */
+    critical_power_w?: number | null;
+    /**
+     * Hr Zone Method
+     */
+    hr_zone_method?: 'max_hr' | 'hrr' | 'lthr' | null;
+};
+
+/**
+ * BestEffort
+ */
+export type BestEffort = {
+    /**
+     * Time S
+     */
+    time_s: number;
+    /**
+     * Start S
+     */
+    start_s: number;
+    /**
+     * Start M
+     */
+    start_m: number;
+};
+
+/**
+ * BestEffortRecord
+ */
+export type BestEffortRecord = {
+    /**
+     * Distance M
+     */
+    distance_m: number;
+    /**
+     * Label
+     */
+    label: string;
+    all_time?: RecordEntry | null;
+    last_365?: RecordEntry | null;
+    last_90?: RecordEntry | null;
+    /**
+     * History
+     */
+    history: Array<RecordEntry>;
+};
+
+/**
+ * Body_activities-upload_activities
+ */
+export type Body_activities_upload_activities = {
+    /**
+     * Files
+     *
+     * .tcx, .tcx.gz or .zip files
+     */
+    files: Array<Blob | File>;
+};
+
+/**
  * Body_login-login_access_token
  */
 export type Body_login_login_access_token = {
@@ -35,6 +799,314 @@ export type Body_login_login_access_token = {
 };
 
 /**
+ * CurvePoint
+ */
+export type CurvePoint = {
+    /**
+     * Duration S
+     */
+    duration_s: number;
+    /**
+     * Value
+     */
+    value: number;
+    /**
+     * Activity Id
+     */
+    activity_id: string;
+    /**
+     * Date
+     */
+    date: string;
+};
+
+/**
+ * EffectiveThresholds
+ */
+export type EffectiveThresholds = {
+    max_hr: ThresholdValue;
+    resting_hr: ThresholdValue;
+    lthr: ThresholdValue;
+    threshold_speed_mps: ThresholdValue;
+    critical_power_w?: ThresholdValue | null;
+    /**
+     * Vdot
+     */
+    vdot?: number | null;
+};
+
+/**
+ * FitnessDay
+ */
+export type FitnessDay = {
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Load
+     */
+    load: number;
+    /**
+     * Distance M
+     */
+    distance_m: number;
+    /**
+     * Moving Time S
+     */
+    moving_time_s: number;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Ctl
+     */
+    ctl: number;
+    /**
+     * Atl
+     */
+    atl: number;
+    /**
+     * Tsb
+     */
+    tsb: number;
+    /**
+     * Acwr
+     */
+    acwr?: number | null;
+};
+
+/**
+ * FitnessSeries
+ */
+export type FitnessSeries = {
+    /**
+     * Days
+     */
+    days: Array<FitnessDay>;
+};
+
+/**
+ * FitnessState
+ */
+export type FitnessState = {
+    /**
+     * Ctl
+     */
+    ctl: number;
+    /**
+     * Atl
+     */
+    atl: number;
+    /**
+     * Tsb
+     */
+    tsb: number;
+    /**
+     * Acwr
+     */
+    acwr?: number | null;
+    /**
+     * Ramp Rate
+     */
+    ramp_rate?: number | null;
+    /**
+     * Monotony
+     */
+    monotony?: number | null;
+};
+
+/**
+ * GoalCreate
+ */
+export type GoalCreate = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Goal Type
+     */
+    goal_type: 'distance' | 'duration' | 'activities' | 'elevation' | 'race_time';
+    /**
+     * Period
+     */
+    period: 'week' | 'month' | 'year' | 'custom';
+    /**
+     * Target Value
+     */
+    target_value: number;
+    /**
+     * Race Distance M
+     */
+    race_distance_m?: number | null;
+    /**
+     * Start Date
+     */
+    start_date?: string | null;
+    /**
+     * End Date
+     */
+    end_date?: string | null;
+    /**
+     * Is Active
+     */
+    is_active?: boolean;
+};
+
+/**
+ * GoalProgress
+ */
+export type GoalProgress = {
+    /**
+     * Period Start
+     */
+    period_start: string;
+    /**
+     * Period End
+     */
+    period_end: string;
+    /**
+     * Current Value
+     */
+    current_value: number | null;
+    /**
+     * Target Value
+     */
+    target_value: number;
+    /**
+     * Expected Value
+     */
+    expected_value?: number | null;
+    /**
+     * Projected Value
+     */
+    projected_value?: number | null;
+    /**
+     * Pct
+     */
+    pct: number;
+    /**
+     * Status
+     */
+    status: 'achieved' | 'on_track' | 'behind' | 'at_risk' | 'no_data';
+    /**
+     * Days Left
+     */
+    days_left: number;
+    /**
+     * History
+     */
+    history: Array<GoalProgressPoint>;
+};
+
+/**
+ * GoalProgressPoint
+ */
+export type GoalProgressPoint = {
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Value
+     */
+    value: number;
+};
+
+/**
+ * GoalPublic
+ */
+export type GoalPublic = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Goal Type
+     */
+    goal_type: string;
+    /**
+     * Period
+     */
+    period: string;
+    /**
+     * Target Value
+     */
+    target_value: number;
+    /**
+     * Race Distance M
+     */
+    race_distance_m?: number | null;
+    /**
+     * Start Date
+     */
+    start_date?: string | null;
+    /**
+     * End Date
+     */
+    end_date?: string | null;
+    /**
+     * Is Active
+     */
+    is_active?: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    progress: GoalProgress;
+};
+
+/**
+ * GoalUpdate
+ */
+export type GoalUpdate = {
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Target Value
+     */
+    target_value?: number | null;
+    /**
+     * Race Distance M
+     */
+    race_distance_m?: number | null;
+    /**
+     * Start Date
+     */
+    start_date?: string | null;
+    /**
+     * End Date
+     */
+    end_date?: string | null;
+    /**
+     * Is Active
+     */
+    is_active?: boolean | null;
+};
+
+/**
+ * GoalsPublic
+ */
+export type GoalsPublic = {
+    /**
+     * Data
+     */
+    data: Array<GoalPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * HTTPValidationError
  */
 export type HTTPValidationError = {
@@ -45,71 +1117,149 @@ export type HTTPValidationError = {
 };
 
 /**
- * ItemCreate
+ * Insight
  */
-export type ItemCreate = {
+export type Insight = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Severity
+     */
+    severity: 'positive' | 'info' | 'warning' | 'critical';
+    /**
+     * Category
+     */
+    category: string;
     /**
      * Title
      */
     title: string;
     /**
-     * Description
+     * Message
      */
-    description?: string | null;
+    message: string;
+    /**
+     * Recommendation
+     */
+    recommendation?: string | null;
+    /**
+     * Metric
+     */
+    metric?: number | null;
 };
 
 /**
- * ItemPublic
+ * LapPublic
  */
-export type ItemPublic = {
+export type LapPublic = {
     /**
-     * Title
+     * Lap Index
      */
-    title: string;
+    lap_index: number;
     /**
-     * Description
+     * Start Time
      */
-    description?: string | null;
+    start_time: string;
     /**
-     * Id
+     * Start Offset S
      */
-    id: string;
+    start_offset_s: number;
     /**
-     * Owner Id
+     * End Offset S
      */
-    owner_id: string;
+    end_offset_s: number;
     /**
-     * Created At
+     * Start Distance M
      */
-    created_at?: string | null;
+    start_distance_m: number;
+    /**
+     * Duration S
+     */
+    duration_s: number;
+    /**
+     * Moving Time S
+     */
+    moving_time_s: number;
+    /**
+     * Distance M
+     */
+    distance_m: number;
+    /**
+     * Avg Speed Mps
+     */
+    avg_speed_mps?: number | null;
+    /**
+     * Max Speed Mps
+     */
+    max_speed_mps?: number | null;
+    /**
+     * Gap Speed Mps
+     */
+    gap_speed_mps?: number | null;
+    /**
+     * Avg Hr
+     */
+    avg_hr?: number | null;
+    /**
+     * Max Hr
+     */
+    max_hr?: number | null;
+    /**
+     * Avg Cadence Spm
+     */
+    avg_cadence_spm?: number | null;
+    /**
+     * Avg Power W
+     */
+    avg_power_w?: number | null;
+    /**
+     * Max Power W
+     */
+    max_power_w?: number | null;
+    /**
+     * Avg Stride M
+     */
+    avg_stride_m?: number | null;
+    /**
+     * Elevation Gain M
+     */
+    elevation_gain_m?: number | null;
+    /**
+     * Elevation Loss M
+     */
+    elevation_loss_m?: number | null;
+    /**
+     * Calories
+     */
+    calories?: number | null;
+    /**
+     * Intensity
+     */
+    intensity?: string | null;
+    /**
+     * Trigger Method
+     */
+    trigger_method?: string | null;
 };
 
 /**
- * ItemUpdate
+ * MeanMaxCurves
  */
-export type ItemUpdate = {
+export type MeanMaxCurves = {
     /**
-     * Title
+     * All Time
      */
-    title?: string | null;
+    all_time: Array<CurvePoint>;
     /**
-     * Description
+     * Last 365
      */
-    description?: string | null;
-};
-
-/**
- * ItemsPublic
- */
-export type ItemsPublic = {
+    last_365: Array<CurvePoint>;
     /**
-     * Data
+     * Last 90
      */
-    data: Array<ItemPublic>;
-    /**
-     * Count
-     */
-    count: number;
+    last_90: Array<CurvePoint>;
 };
 
 /**
@@ -137,6 +1287,69 @@ export type NewPassword = {
 };
 
 /**
+ * Overview
+ */
+export type Overview = {
+    this_week: PeriodTotals;
+    last_week: PeriodTotals;
+    this_month: PeriodTotals;
+    this_year: PeriodTotals;
+    all_time: PeriodTotals;
+    fitness: FitnessState;
+    /**
+     * Vo2Max
+     */
+    vo2max?: number | null;
+    /**
+     * Vo2Max Delta 30D
+     */
+    vo2max_delta_30d?: number | null;
+    /**
+     * Vdot
+     */
+    vdot?: number | null;
+    thresholds: EffectiveThresholds;
+    /**
+     * Insights
+     */
+    insights: Array<Insight>;
+    /**
+     * First Activity Date
+     */
+    first_activity_date?: string | null;
+    /**
+     * Last Activity Id
+     */
+    last_activity_id?: string | null;
+};
+
+/**
+ * PeriodTotals
+ */
+export type PeriodTotals = {
+    /**
+     * Distance M
+     */
+    distance_m?: number;
+    /**
+     * Moving Time S
+     */
+    moving_time_s?: number;
+    /**
+     * Count
+     */
+    count?: number;
+    /**
+     * Elevation Gain M
+     */
+    elevation_gain_m?: number;
+    /**
+     * Training Load
+     */
+    training_load?: number;
+};
+
+/**
  * PrivateUserCreate
  */
 export type PrivateUserCreate = {
@@ -159,6 +1372,165 @@ export type PrivateUserCreate = {
 };
 
 /**
+ * RacePrediction
+ */
+export type RacePrediction = {
+    /**
+     * Distance M
+     */
+    distance_m: number;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Vdot Time S
+     */
+    vdot_time_s?: number | null;
+    /**
+     * Riegel Time S
+     */
+    riegel_time_s?: number | null;
+    /**
+     * Vo2Max Time S
+     */
+    vo2max_time_s?: number | null;
+};
+
+/**
+ * RecomputeResult
+ */
+export type RecomputeResult = {
+    /**
+     * Updated
+     */
+    updated: number;
+};
+
+/**
+ * RecordEntry
+ */
+export type RecordEntry = {
+    /**
+     * Value
+     */
+    value: number;
+    /**
+     * Activity Id
+     */
+    activity_id: string;
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Start S
+     */
+    start_s?: number | null;
+};
+
+/**
+ * Records
+ */
+export type Records = {
+    /**
+     * Best Efforts
+     */
+    best_efforts: Array<BestEffortRecord>;
+    power_curve: MeanMaxCurves;
+    speed_curve: MeanMaxCurves;
+    /**
+     * Vdot
+     */
+    vdot?: number | null;
+    vdot_source?: RecordEntry | null;
+    /**
+     * Vdot Effort Distance M
+     */
+    vdot_effort_distance_m?: number | null;
+    /**
+     * Vdot Effort Time S
+     */
+    vdot_effort_time_s?: number | null;
+    /**
+     * Vo2Max Estimate
+     */
+    vo2max_estimate?: number | null;
+    /**
+     * Predictions
+     */
+    predictions: Array<RacePrediction>;
+    /**
+     * Training Paces
+     */
+    training_paces: Array<TrainingPace>;
+};
+
+/**
+ * Split
+ */
+export type Split = {
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Distance M
+     */
+    distance_m: number;
+    /**
+     * Duration S
+     */
+    duration_s: number;
+    /**
+     * Start S
+     */
+    start_s: number;
+    /**
+     * Start M
+     */
+    start_m: number;
+    /**
+     * Avg Speed Mps
+     */
+    avg_speed_mps?: number | null;
+    /**
+     * Gap Speed Mps
+     */
+    gap_speed_mps?: number | null;
+    /**
+     * Avg Hr
+     */
+    avg_hr?: number | null;
+    /**
+     * Avg Cadence Spm
+     */
+    avg_cadence_spm?: number | null;
+    /**
+     * Avg Power W
+     */
+    avg_power_w?: number | null;
+    /**
+     * Elevation Delta M
+     */
+    elevation_delta_m?: number | null;
+};
+
+/**
+ * ThresholdValue
+ */
+export type ThresholdValue = {
+    /**
+     * Value
+     */
+    value: number;
+    /**
+     * Source
+     */
+    source: 'profile' | 'estimated' | 'default';
+};
+
+/**
  * Token
  */
 export type Token = {
@@ -173,6 +1545,122 @@ export type Token = {
 };
 
 /**
+ * TrainingPace
+ */
+export type TrainingPace = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Min Speed Mps
+     */
+    min_speed_mps: number;
+    /**
+     * Max Speed Mps
+     */
+    max_speed_mps: number;
+};
+
+/**
+ * TrendBucket
+ */
+export type TrendBucket = {
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Distance M
+     */
+    distance_m: number;
+    /**
+     * Moving Time S
+     */
+    moving_time_s: number;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Elevation Gain M
+     */
+    elevation_gain_m: number;
+    /**
+     * Training Load
+     */
+    training_load: number;
+    /**
+     * Avg Speed Mps
+     */
+    avg_speed_mps?: number | null;
+    /**
+     * Gap Speed Mps
+     */
+    gap_speed_mps?: number | null;
+    /**
+     * Avg Hr
+     */
+    avg_hr?: number | null;
+    /**
+     * Avg Cadence Spm
+     */
+    avg_cadence_spm?: number | null;
+    /**
+     * Avg Stride M
+     */
+    avg_stride_m?: number | null;
+    /**
+     * Avg Power W
+     */
+    avg_power_w?: number | null;
+    /**
+     * Efficiency Factor
+     */
+    efficiency_factor?: number | null;
+    /**
+     * Decoupling Pct
+     */
+    decoupling_pct?: number | null;
+    /**
+     * Vo2Max
+     */
+    vo2max?: number | null;
+    /**
+     * Longest M
+     */
+    longest_m?: number;
+    /**
+     * Hr Zones S
+     */
+    hr_zones_s: Array<number>;
+    /**
+     * Distance By Type
+     */
+    distance_by_type: {
+        [key: string]: number;
+    };
+};
+
+/**
+ * Trends
+ */
+export type Trends = {
+    /**
+     * Bucket
+     */
+    bucket: 'week' | 'month';
+    /**
+     * Buckets
+     */
+    buckets: Array<TrendBucket>;
+};
+
+/**
  * UpdatePassword
  */
 export type UpdatePassword = {
@@ -184,6 +1672,42 @@ export type UpdatePassword = {
      * New Password
      */
     new_password: string;
+};
+
+/**
+ * UploadResponse
+ */
+export type UploadResponse = {
+    /**
+     * Results
+     */
+    results: Array<UploadResult>;
+    /**
+     * Thresholds Changed
+     */
+    thresholds_changed?: boolean;
+};
+
+/**
+ * UploadResult
+ */
+export type UploadResult = {
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Status
+     */
+    status: 'created' | 'duplicate' | 'error';
+    /**
+     * Activity Id
+     */
+    activity_id?: string | null;
+    /**
+     * Message
+     */
+    message?: string | null;
 };
 
 /**
@@ -210,6 +1734,10 @@ export type UserCreate = {
      * Password
      */
     password: string;
+    /**
+     * Tenant Id
+     */
+    tenant_id?: string | null;
 };
 
 /**
@@ -236,6 +1764,10 @@ export type UserPublic = {
      * Id
      */
     id: string;
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
     /**
      * Created At
      */
@@ -340,6 +1872,28 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * ZoneBand
+ */
+export type ZoneBand = {
+    /**
+     * Zone
+     */
+    zone: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Low
+     */
+    low: number | null;
+    /**
+     * High
+     */
+    high: number | null;
 };
 
 export type loginLoginAccessTokenData = {
@@ -772,7 +2326,7 @@ export type utilsHealthCheckResponses = {
 
 export type utilsHealthCheckResponse = utilsHealthCheckResponses[keyof utilsHealthCheckResponses];
 
-export type itemsReadItemsData = {
+export type activitiesReadActivitiesData = {
     body?: never;
     path?: never;
     query?: {
@@ -784,54 +2338,96 @@ export type itemsReadItemsData = {
          * Limit
          */
         limit?: number;
+        /**
+         * Q
+         */
+        q?: string | null;
+        /**
+         * Workout Type
+         */
+        workout_type?: 'recovery' | 'easy' | 'long' | 'tempo' | 'intervals' | 'race' | null;
+        /**
+         * Start
+         */
+        start?: string | null;
+        /**
+         * End
+         */
+        end?: string | null;
+        /**
+         * Sort
+         */
+        sort?: 'start_time' | '-start_time' | 'distance_m' | '-distance_m' | 'moving_time_s' | '-moving_time_s' | 'avg_speed_mps' | '-avg_speed_mps' | 'training_load' | '-training_load';
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
     };
-    url: '/api/v1/items/';
+    url: '/api/v1/activities/';
 };
 
-export type itemsReadItemsErrors = {
+export type activitiesReadActivitiesErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type itemsReadItemsError = itemsReadItemsErrors[keyof itemsReadItemsErrors];
+export type activitiesReadActivitiesError = activitiesReadActivitiesErrors[keyof activitiesReadActivitiesErrors];
 
-export type itemsReadItemsResponses = {
+export type activitiesReadActivitiesResponses = {
     /**
      * Successful Response
      */
-    200: ItemsPublic;
+    200: ActivitiesPublic;
 };
 
-export type itemsReadItemsResponse = itemsReadItemsResponses[keyof itemsReadItemsResponses];
+export type activitiesReadActivitiesResponse = activitiesReadActivitiesResponses[keyof activitiesReadActivitiesResponses];
 
-export type itemsCreateItemData = {
-    body: ItemCreate;
+export type activitiesUploadActivitiesData = {
+    body: Body_activities_upload_activities;
     path?: never;
     query?: never;
-    url: '/api/v1/items/';
+    url: '/api/v1/activities/upload';
 };
 
-export type itemsCreateItemErrors = {
+export type activitiesUploadActivitiesErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type itemsCreateItemError = itemsCreateItemErrors[keyof itemsCreateItemErrors];
+export type activitiesUploadActivitiesError = activitiesUploadActivitiesErrors[keyof activitiesUploadActivitiesErrors];
 
-export type itemsCreateItemResponses = {
+export type activitiesUploadActivitiesResponses = {
     /**
      * Successful Response
      */
-    200: ItemPublic;
+    200: UploadResponse;
 };
 
-export type itemsCreateItemResponse = itemsCreateItemResponses[keyof itemsCreateItemResponses];
+export type activitiesUploadActivitiesResponse = activitiesUploadActivitiesResponses[keyof activitiesUploadActivitiesResponses];
 
-export type itemsDeleteItemData = {
+export type activitiesRecomputeActivitiesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/activities/recompute';
+};
+
+export type activitiesRecomputeActivitiesResponses = {
+    /**
+     * Successful Response
+     */
+    200: RecomputeResult;
+};
+
+export type activitiesRecomputeActivitiesResponse = activitiesRecomputeActivitiesResponses[keyof activitiesRecomputeActivitiesResponses];
+
+export type activitiesDeleteActivityData = {
     body?: never;
     path: {
         /**
@@ -840,28 +2436,28 @@ export type itemsDeleteItemData = {
         id: string;
     };
     query?: never;
-    url: '/api/v1/items/{id}';
+    url: '/api/v1/activities/{id}';
 };
 
-export type itemsDeleteItemErrors = {
+export type activitiesDeleteActivityErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type itemsDeleteItemError = itemsDeleteItemErrors[keyof itemsDeleteItemErrors];
+export type activitiesDeleteActivityError = activitiesDeleteActivityErrors[keyof activitiesDeleteActivityErrors];
 
-export type itemsDeleteItemResponses = {
+export type activitiesDeleteActivityResponses = {
     /**
      * Successful Response
      */
     200: Message;
 };
 
-export type itemsDeleteItemResponse = itemsDeleteItemResponses[keyof itemsDeleteItemResponses];
+export type activitiesDeleteActivityResponse = activitiesDeleteActivityResponses[keyof activitiesDeleteActivityResponses];
 
-export type itemsReadItemData = {
+export type activitiesReadActivityData = {
     body?: never;
     path: {
         /**
@@ -870,29 +2466,29 @@ export type itemsReadItemData = {
         id: string;
     };
     query?: never;
-    url: '/api/v1/items/{id}';
+    url: '/api/v1/activities/{id}';
 };
 
-export type itemsReadItemErrors = {
+export type activitiesReadActivityErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type itemsReadItemError = itemsReadItemErrors[keyof itemsReadItemErrors];
+export type activitiesReadActivityError = activitiesReadActivityErrors[keyof activitiesReadActivityErrors];
 
-export type itemsReadItemResponses = {
+export type activitiesReadActivityResponses = {
     /**
      * Successful Response
      */
-    200: ItemPublic;
+    200: ActivityDetail;
 };
 
-export type itemsReadItemResponse = itemsReadItemResponses[keyof itemsReadItemResponses];
+export type activitiesReadActivityResponse = activitiesReadActivityResponses[keyof activitiesReadActivityResponses];
 
-export type itemsUpdateItemData = {
-    body: ItemUpdate;
+export type activitiesUpdateActivityData = {
+    body: ActivityUpdate;
     path: {
         /**
          * Id
@@ -900,26 +2496,436 @@ export type itemsUpdateItemData = {
         id: string;
     };
     query?: never;
-    url: '/api/v1/items/{id}';
+    url: '/api/v1/activities/{id}';
 };
 
-export type itemsUpdateItemErrors = {
+export type activitiesUpdateActivityErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type itemsUpdateItemError = itemsUpdateItemErrors[keyof itemsUpdateItemErrors];
+export type activitiesUpdateActivityError = activitiesUpdateActivityErrors[keyof activitiesUpdateActivityErrors];
 
-export type itemsUpdateItemResponses = {
+export type activitiesUpdateActivityResponses = {
     /**
      * Successful Response
      */
-    200: ItemPublic;
+    200: ActivityPublic;
 };
 
-export type itemsUpdateItemResponse = itemsUpdateItemResponses[keyof itemsUpdateItemResponses];
+export type activitiesUpdateActivityResponse = activitiesUpdateActivityResponses[keyof activitiesUpdateActivityResponses];
+
+export type activitiesReadActivityStreamsData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/activities/{id}/streams';
+};
+
+export type activitiesReadActivityStreamsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type activitiesReadActivityStreamsError = activitiesReadActivityStreamsErrors[keyof activitiesReadActivityStreamsErrors];
+
+export type activitiesReadActivityStreamsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActivityStreams;
+};
+
+export type activitiesReadActivityStreamsResponse = activitiesReadActivityStreamsResponses[keyof activitiesReadActivityStreamsResponses];
+
+export type activitiesDownloadActivityFileData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/activities/{id}/file';
+};
+
+export type activitiesDownloadActivityFileErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type activitiesDownloadActivityFileError = activitiesDownloadActivityFileErrors[keyof activitiesDownloadActivityFileErrors];
+
+export type activitiesDownloadActivityFileResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type analyticsReadOverviewData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/analytics/overview';
+};
+
+export type analyticsReadOverviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type analyticsReadOverviewError = analyticsReadOverviewErrors[keyof analyticsReadOverviewErrors];
+
+export type analyticsReadOverviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: Overview;
+};
+
+export type analyticsReadOverviewResponse = analyticsReadOverviewResponses[keyof analyticsReadOverviewResponses];
+
+export type analyticsReadTrendsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Bucket
+         */
+        bucket?: 'week' | 'month';
+        /**
+         * Start
+         */
+        start?: string | null;
+        /**
+         * End
+         */
+        end?: string | null;
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/analytics/trends';
+};
+
+export type analyticsReadTrendsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type analyticsReadTrendsError = analyticsReadTrendsErrors[keyof analyticsReadTrendsErrors];
+
+export type analyticsReadTrendsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Trends;
+};
+
+export type analyticsReadTrendsResponse = analyticsReadTrendsResponses[keyof analyticsReadTrendsResponses];
+
+export type analyticsReadFitnessData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Days
+         */
+        days?: number;
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/analytics/fitness';
+};
+
+export type analyticsReadFitnessErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type analyticsReadFitnessError = analyticsReadFitnessErrors[keyof analyticsReadFitnessErrors];
+
+export type analyticsReadFitnessResponses = {
+    /**
+     * Successful Response
+     */
+    200: FitnessSeries;
+};
+
+export type analyticsReadFitnessResponse = analyticsReadFitnessResponses[keyof analyticsReadFitnessResponses];
+
+export type analyticsReadRecordsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/analytics/records';
+};
+
+export type analyticsReadRecordsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type analyticsReadRecordsError = analyticsReadRecordsErrors[keyof analyticsReadRecordsErrors];
+
+export type analyticsReadRecordsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Records;
+};
+
+export type analyticsReadRecordsResponse = analyticsReadRecordsResponses[keyof analyticsReadRecordsResponses];
+
+export type analyticsReadActivityPointsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Start
+         */
+        start?: string | null;
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/analytics/activity-points';
+};
+
+export type analyticsReadActivityPointsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type analyticsReadActivityPointsError = analyticsReadActivityPointsErrors[keyof analyticsReadActivityPointsErrors];
+
+export type analyticsReadActivityPointsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActivityPoints;
+};
+
+export type analyticsReadActivityPointsResponse = analyticsReadActivityPointsResponses[keyof analyticsReadActivityPointsResponses];
+
+export type athleteReadProfileData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/athlete/profile';
+};
+
+export type athleteReadProfileResponses = {
+    /**
+     * Successful Response
+     */
+    200: AthleteProfilePublic;
+};
+
+export type athleteReadProfileResponse = athleteReadProfileResponses[keyof athleteReadProfileResponses];
+
+export type athleteUpdateProfileData = {
+    body: AthleteProfileUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/athlete/profile';
+};
+
+export type athleteUpdateProfileErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type athleteUpdateProfileError = athleteUpdateProfileErrors[keyof athleteUpdateProfileErrors];
+
+export type athleteUpdateProfileResponses = {
+    /**
+     * Successful Response
+     */
+    200: AthleteProfilePublic;
+};
+
+export type athleteUpdateProfileResponse = athleteUpdateProfileResponses[keyof athleteUpdateProfileResponses];
+
+export type goalsReadGoalsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/goals/';
+};
+
+export type goalsReadGoalsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type goalsReadGoalsError = goalsReadGoalsErrors[keyof goalsReadGoalsErrors];
+
+export type goalsReadGoalsResponses = {
+    /**
+     * Successful Response
+     */
+    200: GoalsPublic;
+};
+
+export type goalsReadGoalsResponse = goalsReadGoalsResponses[keyof goalsReadGoalsResponses];
+
+export type goalsCreateGoalData = {
+    body: GoalCreate;
+    path?: never;
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/goals/';
+};
+
+export type goalsCreateGoalErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type goalsCreateGoalError = goalsCreateGoalErrors[keyof goalsCreateGoalErrors];
+
+export type goalsCreateGoalResponses = {
+    /**
+     * Successful Response
+     */
+    200: GoalPublic;
+};
+
+export type goalsCreateGoalResponse = goalsCreateGoalResponses[keyof goalsCreateGoalResponses];
+
+export type goalsDeleteGoalData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/goals/{id}';
+};
+
+export type goalsDeleteGoalErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type goalsDeleteGoalError = goalsDeleteGoalErrors[keyof goalsDeleteGoalErrors];
+
+export type goalsDeleteGoalResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type goalsDeleteGoalResponse = goalsDeleteGoalResponses[keyof goalsDeleteGoalResponses];
+
+export type goalsUpdateGoalData = {
+    body: GoalUpdate;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/goals/{id}';
+};
+
+export type goalsUpdateGoalErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type goalsUpdateGoalError = goalsUpdateGoalErrors[keyof goalsUpdateGoalErrors];
+
+export type goalsUpdateGoalResponses = {
+    /**
+     * Successful Response
+     */
+    200: GoalPublic;
+};
+
+export type goalsUpdateGoalResponse = goalsUpdateGoalResponses[keyof goalsUpdateGoalResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

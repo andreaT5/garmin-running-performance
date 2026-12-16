@@ -16,8 +16,13 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
-import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
+import { Route as LayoutCompareRouteImport } from './routes/_layout/compare'
+import { Route as LayoutGoalsRouteImport } from './routes/_layout/goals'
+import { Route as LayoutRecordsRouteImport } from './routes/_layout/records'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
+import { Route as LayoutTrendsRouteImport } from './routes/_layout/trends'
+import { Route as LayoutActivitiesIndexRouteImport } from './routes/_layout/activities.index'
+import { Route as LayoutActivitiesActivityIdRouteImport } from './routes/_layout/activities.$activityId'
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
@@ -53,9 +58,19 @@ const LayoutAdminRoute = LayoutAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => LayoutRoute,
 } as any)
-const LayoutItemsRoute = LayoutItemsRouteImport.update({
-  id: '/items',
-  path: '/items',
+const LayoutCompareRoute = LayoutCompareRouteImport.update({
+  id: '/compare',
+  path: '/compare',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutGoalsRoute = LayoutGoalsRouteImport.update({
+  id: '/goals',
+  path: '/goals',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutRecordsRoute = LayoutRecordsRouteImport.update({
+  id: '/records',
+  path: '/records',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
@@ -63,6 +78,22 @@ const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutTrendsRoute = LayoutTrendsRouteImport.update({
+  id: '/trends',
+  path: '/trends',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutActivitiesIndexRoute = LayoutActivitiesIndexRouteImport.update({
+  id: '/activities/',
+  path: '/activities/',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutActivitiesActivityIdRoute =
+  LayoutActivitiesActivityIdRouteImport.update({
+    id: '/activities/$activityId',
+    path: '/activities/$activityId',
+    getParentRoute: () => LayoutRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
@@ -71,8 +102,13 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
-  '/items': typeof LayoutItemsRoute
+  '/compare': typeof LayoutCompareRoute
+  '/goals': typeof LayoutGoalsRoute
+  '/records': typeof LayoutRecordsRoute
   '/settings': typeof LayoutSettingsRoute
+  '/trends': typeof LayoutTrendsRoute
+  '/activities/$activityId': typeof LayoutActivitiesActivityIdRoute
+  '/activities/': typeof LayoutActivitiesIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -80,9 +116,14 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
-  '/items': typeof LayoutItemsRoute
+  '/compare': typeof LayoutCompareRoute
+  '/goals': typeof LayoutGoalsRoute
+  '/records': typeof LayoutRecordsRoute
   '/settings': typeof LayoutSettingsRoute
+  '/trends': typeof LayoutTrendsRoute
   '/': typeof LayoutIndexRoute
+  '/activities/$activityId': typeof LayoutActivitiesActivityIdRoute
+  '/activities': typeof LayoutActivitiesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -92,9 +133,14 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/_layout/admin': typeof LayoutAdminRoute
-  '/_layout/items': typeof LayoutItemsRoute
+  '/_layout/compare': typeof LayoutCompareRoute
+  '/_layout/goals': typeof LayoutGoalsRoute
+  '/_layout/records': typeof LayoutRecordsRoute
   '/_layout/settings': typeof LayoutSettingsRoute
+  '/_layout/trends': typeof LayoutTrendsRoute
   '/_layout/': typeof LayoutIndexRoute
+  '/_layout/activities/$activityId': typeof LayoutActivitiesActivityIdRoute
+  '/_layout/activities/': typeof LayoutActivitiesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -105,8 +151,13 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/admin'
-    | '/items'
+    | '/compare'
+    | '/goals'
+    | '/records'
     | '/settings'
+    | '/trends'
+    | '/activities/$activityId'
+    | '/activities/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -114,9 +165,14 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/admin'
-    | '/items'
+    | '/compare'
+    | '/goals'
+    | '/records'
     | '/settings'
+    | '/trends'
     | '/'
+    | '/activities/$activityId'
+    | '/activities'
   id:
     | '__root__'
     | '/_layout'
@@ -125,9 +181,14 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/_layout/admin'
-    | '/_layout/items'
+    | '/_layout/compare'
+    | '/_layout/goals'
+    | '/_layout/records'
     | '/_layout/settings'
+    | '/_layout/trends'
     | '/_layout/'
+    | '/_layout/activities/$activityId'
+    | '/_layout/activities/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -189,11 +250,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAdminRouteImport
       parentRoute: typeof LayoutRoute
     }
-    '/_layout/items': {
-      id: '/_layout/items'
-      path: '/items'
-      fullPath: '/items'
-      preLoaderRoute: typeof LayoutItemsRouteImport
+    '/_layout/compare': {
+      id: '/_layout/compare'
+      path: '/compare'
+      fullPath: '/compare'
+      preLoaderRoute: typeof LayoutCompareRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/goals': {
+      id: '/_layout/goals'
+      path: '/goals'
+      fullPath: '/goals'
+      preLoaderRoute: typeof LayoutGoalsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/records': {
+      id: '/_layout/records'
+      path: '/records'
+      fullPath: '/records'
+      preLoaderRoute: typeof LayoutRecordsRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/settings': {
@@ -203,21 +278,52 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutSettingsRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/trends': {
+      id: '/_layout/trends'
+      path: '/trends'
+      fullPath: '/trends'
+      preLoaderRoute: typeof LayoutTrendsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/activities/': {
+      id: '/_layout/activities/'
+      path: '/activities'
+      fullPath: '/activities/'
+      preLoaderRoute: typeof LayoutActivitiesIndexRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/activities/$activityId': {
+      id: '/_layout/activities/$activityId'
+      path: '/activities/$activityId'
+      fullPath: '/activities/$activityId'
+      preLoaderRoute: typeof LayoutActivitiesActivityIdRouteImport
+      parentRoute: typeof LayoutRoute
+    }
   }
 }
 
 interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
-  LayoutItemsRoute: typeof LayoutItemsRoute
+  LayoutCompareRoute: typeof LayoutCompareRoute
+  LayoutGoalsRoute: typeof LayoutGoalsRoute
+  LayoutRecordsRoute: typeof LayoutRecordsRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
+  LayoutTrendsRoute: typeof LayoutTrendsRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
+  LayoutActivitiesActivityIdRoute: typeof LayoutActivitiesActivityIdRoute
+  LayoutActivitiesIndexRoute: typeof LayoutActivitiesIndexRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
-  LayoutItemsRoute: LayoutItemsRoute,
+  LayoutCompareRoute: LayoutCompareRoute,
+  LayoutGoalsRoute: LayoutGoalsRoute,
+  LayoutRecordsRoute: LayoutRecordsRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
+  LayoutTrendsRoute: LayoutTrendsRoute,
   LayoutIndexRoute: LayoutIndexRoute,
+  LayoutActivitiesActivityIdRoute: LayoutActivitiesActivityIdRoute,
+  LayoutActivitiesIndexRoute: LayoutActivitiesIndexRoute,
 }
 
 const LayoutRouteWithChildren =

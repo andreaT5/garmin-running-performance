@@ -1,4 +1,12 @@
-import { Briefcase, Home, Users } from "lucide-react"
+import {
+  Activity,
+  GitCompareArrows,
+  Home,
+  Target,
+  TrendingUp,
+  Trophy,
+  Users,
+} from "lucide-react"
 
 import { SidebarAppearance } from "@/components/Common/Appearance"
 import { Logo } from "@/components/Common/Logo"
@@ -14,7 +22,11 @@ import { User } from "./User"
 
 const baseItems: Item[] = [
   { icon: Home, title: "Dashboard", path: "/" },
-  { icon: Briefcase, title: "Items", path: "/items" },
+  { icon: Activity, title: "Activities", path: "/activities" },
+  { icon: TrendingUp, title: "Trends", path: "/trends" },
+  { icon: Trophy, title: "Records", path: "/records" },
+  { icon: Target, title: "Goals", path: "/goals" },
+  { icon: GitCompareArrows, title: "Compare", path: "/compare" },
 ]
 
 export function AppSidebar() {

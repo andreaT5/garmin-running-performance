@@ -4,7 +4,7 @@ import { createUser } from "./utils/privateApi.ts"
 import { randomEmail, randomPassword } from "./utils/random"
 import { logInUser, logOutUser } from "./utils/user"
 
-const tabs = ["My profile", "Password", "Danger zone"]
+const tabs = ["My profile", "Athlete & zones", "Password", "Danger zone"]
 
 test("My profile tab is active by default", async ({ page }) => {
   await page.goto("/settings")
@@ -253,4 +253,16 @@ test("Selected mode is preserved across sessions", async ({ page }) => {
     document.documentElement.classList.contains("dark"),
   )
   expect(isDarkMode).toBe(true)
+})
+
+test("Athlete tab shows effective thresholds and zones", async ({ page }) => {
+  await page.goto("/settings?tab=athlete")
+  await expect(
+    page.getByRole("tab", { name: "Athlete & zones" }),
+  ).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByText("Heart-rate zones")).toBeVisible()
+  await expect(page.getByText("Pace zones")).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Save & recalculate" }),
+  ).toBeVisible()
 })

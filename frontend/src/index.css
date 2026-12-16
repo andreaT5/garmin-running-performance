@@ -122,3 +122,15 @@
     cursor: pointer;
   }
 }
+
+/* Leaflet: dark rendering of light raster tiles, muted light tiles */
+.map-tiles-dark {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.85)
+    saturate(0.35);
+}
+.map-tiles-light {
+  filter: saturate(0.45) contrast(0.95);
+}
+.leaflet-container {
+  font-family: inherit;
+}
