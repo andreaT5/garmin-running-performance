@@ -1,20 +1,44 @@
-import uuid
 from typing import Any
 
-from sqlmodel import Session, select
+from sqlmodel import Session, func, select
 
 from app.core.security import get_password_hash, verify_password
-from app.models import Item, ItemCreate, User, UserCreate, UserUpdate
+from app.models import Tenant, User, UserCreate, UserUpdate
 
 
 def create_user(*, session: Session, user_create: UserCreate) -> User:
+    tenant_id = user_create.tenant_id
+    if tenant_id is None:
+        tenant = Tenant(name=user_create.full_name or user_create.email)
+        session.add(tenant)
+        session.flush()
+        tenant_id = tenant.id
     db_obj = User.model_validate(
-        user_create, update={"hashed_password": get_password_hash(user_create.password)}
+        user_create,
+        update={
+            "hashed_password": get_password_hash(user_create.password),
+            "tenant_id": tenant_id,
+        },
     )
     session.add(db_obj)
     session.commit()
     session.refresh(db_obj)
     return db_obj
+
+
+def delete_user(*, session: Session, user: User) -> None:
+    """Delete a user (domain data cascades) and its tenant if now empty."""
+    tenant_id = user.tenant_id
+    session.delete(user)
+    session.flush()
+    remaining = session.exec(
+        select(func.count()).select_from(User).where(User.tenant_id == tenant_id)
+    ).one()
+    if remaining == 0:
+        tenant = session.get(Tenant, tenant_id)
+        if tenant:
+            session.delete(tenant)
+    session.commit()
 
 
 def update_user(*, session: Session, db_user: User, user_in: UserUpdate) -> Any:
@@ -58,11 +82,3 @@ def authenticate(*, session: Session, email: str, password: str) -> User | None:
         session.commit()
         session.refresh(db_user)
     return db_user
-
-
-def create_item(*, session: Session, item_in: ItemCreate, owner_id: uuid.UUID) -> Item:
-    db_item = Item.model_validate(item_in, update={"owner_id": owner_id})
-    session.add(db_item)
-    session.commit()
-    session.refresh(db_item)
-    return db_item

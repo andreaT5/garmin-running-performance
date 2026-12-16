@@ -1,12 +1,43 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from typing import Any, Literal
 
-from pydantic import EmailStr
-from sqlmodel import Field, Relationship, SQLModel
+from pydantic import EmailStr, model_validator
+from sqlalchemy import Column, Float, Index, LargeBinary, UniqueConstraint
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlmodel import Field, SQLModel
 
 
 def get_datetime_utc() -> datetime:
     return datetime.now(UTC)
+
+
+# ---------------------------------------------------------------------------
+# Tenancy
+# ---------------------------------------------------------------------------
+# Every domain row carries a ``tenant_id``. A tenant is a workspace (a single
+# athlete, a club, a coaching group...). Users belong to exactly one tenant and
+# every query on domain data is scoped by ``tenant_id`` (and by ``user_id`` for
+# athlete-owned data). See ``app/api/deps.py::TenantScope``.
+
+
+class TenantBase(SQLModel):
+    name: str = Field(min_length=1, max_length=255)
+
+
+class Tenant(TenantBase, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    created_at: datetime | None = Field(default_factory=get_datetime_utc)
+
+
+class TenantPublic(TenantBase):
+    id: uuid.UUID
+    created_at: datetime | None = None
+
+
+# ---------------------------------------------------------------------------
+# Users
+# ---------------------------------------------------------------------------
 
 
 # Shared properties
@@ -20,6 +51,8 @@ class UserBase(SQLModel):
 # Properties to receive via API on creation
 class UserCreate(UserBase):
     password: str = Field(min_length=8, max_length=128)
+    # When omitted a new personal tenant is created for the user
+    tenant_id: uuid.UUID | None = None
 
 
 class UserRegister(SQLModel):
@@ -52,12 +85,15 @@ class User(UserBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     hashed_password: str
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
-    items: list[Item] = Relationship(back_populates="owner", cascade_delete=True)
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenant.id", nullable=False, ondelete="CASCADE", index=True
+    )
 
 
 # Properties to return via API, id is always required
 class UserPublic(UserBase):
     id: uuid.UUID
+    tenant_id: uuid.UUID
     created_at: datetime | None = None
 
 
@@ -66,43 +102,664 @@ class UsersPublic(SQLModel):
     count: int
 
 
-# Shared properties
-class ItemBase(SQLModel):
-    title: str = Field(min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=255)
+# ---------------------------------------------------------------------------
+# Athlete profile (physiological thresholds used for zones / load)
+# ---------------------------------------------------------------------------
+
+Sex = Literal["male", "female"]
+HrZoneMethod = Literal["max_hr", "hrr", "lthr"]
 
 
-# Properties to receive on item creation
-class ItemCreate(ItemBase):
-    pass
+class AthleteProfileBase(SQLModel):
+    sex: str | None = Field(default=None, max_length=16)
+    birth_year: int | None = Field(default=None, ge=1900, le=2100)
+    weight_kg: float | None = Field(default=None, gt=20, lt=300)
+    height_cm: float | None = Field(default=None, gt=80, lt=260)
+    max_hr: int | None = Field(default=None, ge=100, le=240)
+    resting_hr: int | None = Field(default=None, ge=25, le=120)
+    lthr: int | None = Field(default=None, ge=80, le=230)
+    # Lactate-threshold running speed (m/s). The UI edits it as a pace.
+    threshold_speed_mps: float | None = Field(default=None, gt=1.0, lt=8.0)
+    critical_power_w: float | None = Field(default=None, gt=50, lt=1000)
+    hr_zone_method: str = Field(default="max_hr", max_length=16)
 
 
-# Properties to receive on item update
-class ItemUpdate(SQLModel):
-    title: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=255)
+class AthleteProfile(AthleteProfileBase, table=True):
+    __tablename__ = "athlete_profile"
+    __table_args__ = (UniqueConstraint("tenant_id", "user_id"),)
 
-
-# Database model, database table inferred from class name
-class Item(ItemBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    created_at: datetime | None = Field(default_factory=get_datetime_utc)
-    owner_id: uuid.UUID = Field(
-        foreign_key="user.id", nullable=False, ondelete="CASCADE"
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenant.id", nullable=False, ondelete="CASCADE", index=True
     )
-    owner: User | None = Relationship(back_populates="items")
+    user_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    updated_at: datetime | None = Field(default_factory=get_datetime_utc)
 
 
-# Properties to return via API, id is always required
-class ItemPublic(ItemBase):
+class AthleteProfileUpdate(SQLModel):
+    sex: Sex | None = None
+    birth_year: int | None = Field(default=None, ge=1900, le=2100)
+    weight_kg: float | None = Field(default=None, gt=20, lt=300)
+    height_cm: float | None = Field(default=None, gt=80, lt=260)
+    max_hr: int | None = Field(default=None, ge=100, le=240)
+    resting_hr: int | None = Field(default=None, ge=25, le=120)
+    lthr: int | None = Field(default=None, ge=80, le=230)
+    threshold_speed_mps: float | None = Field(default=None, gt=1.0, lt=8.0)
+    critical_power_w: float | None = Field(default=None, gt=50, lt=1000)
+    hr_zone_method: HrZoneMethod | None = None
+
+    @model_validator(mode="after")
+    def _check_hr_order(self) -> AthleteProfileUpdate:
+        if self.max_hr and self.resting_hr and self.resting_hr >= self.max_hr:
+            raise ValueError("resting_hr must be lower than max_hr")
+        if self.max_hr and self.lthr and self.lthr > self.max_hr:
+            raise ValueError("lthr cannot be higher than max_hr")
+        return self
+
+
+class ThresholdValue(SQLModel):
+    value: float
+    source: Literal["profile", "estimated", "default"]
+
+
+class EffectiveThresholds(SQLModel):
+    max_hr: ThresholdValue
+    resting_hr: ThresholdValue
+    lthr: ThresholdValue
+    threshold_speed_mps: ThresholdValue
+    critical_power_w: ThresholdValue | None = None
+    vdot: float | None = None
+
+
+class ZoneBand(SQLModel):
+    zone: int
+    name: str
+    low: float | None
+    high: float | None
+
+
+class AthleteProfilePublic(AthleteProfileBase):
+    effective: EffectiveThresholds
+    hr_zones: list[ZoneBand]
+    pace_zones: list[ZoneBand]
+    power_zones: list[ZoneBand]
+
+
+# ---------------------------------------------------------------------------
+# Activities
+# ---------------------------------------------------------------------------
+
+WorkoutType = Literal["recovery", "easy", "long", "tempo", "intervals", "race"]
+WORKOUT_TYPES: tuple[str, ...] = (
+    "recovery",
+    "easy",
+    "long",
+    "tempo",
+    "intervals",
+    "race",
+)
+
+
+class ActivityBase(SQLModel):
+    name: str = Field(min_length=1, max_length=255)
+    notes: str | None = Field(default=None, max_length=5000)
+    workout_type: str = Field(default="easy", max_length=32)
+    rpe: int | None = Field(default=None, ge=1, le=10)
+
+
+class ActivityMetrics(SQLModel):
+    """Summary metrics computed at ingest time (all SI units)."""
+
+    sport: str = Field(default="Running", max_length=32)
+    device: str | None = Field(default=None, max_length=255)
+    start_time: datetime = Field(index=True)
+    workout_type_auto: str = Field(default="easy", max_length=32)
+
+    elapsed_time_s: float = 0
+    moving_time_s: float = 0
+    distance_m: float = 0
+    calories: int | None = None
+    elevation_gain_m: float | None = None
+    elevation_loss_m: float | None = None
+    altitude_min_m: float | None = None
+    altitude_max_m: float | None = None
+
+    avg_speed_mps: float | None = None
+    max_speed_mps: float | None = None
+    gap_speed_mps: float | None = None
+    pace_variability_pct: float | None = None
+    split_type: str | None = Field(default=None, max_length=16)
+
+    avg_hr: float | None = None
+    max_hr: float | None = None
+    avg_cadence_spm: float | None = None
+    max_cadence_spm: float | None = None
+    avg_stride_m: float | None = None
+    avg_power_w: float | None = None
+    max_power_w: float | None = None
+    normalized_power_w: float | None = None
+
+    efficiency_factor: float | None = None
+    decoupling_pct: float | None = None
+    trimp: float | None = None
+    training_load: float | None = None
+    intensity_factor: float | None = None
+    vo2max_estimate: float | None = None
+
+    has_gps: bool = False
+    has_hr: bool = False
+    has_power: bool = False
+    has_cadence: bool = False
+    has_altitude: bool = False
+
+
+class Activity(ActivityBase, ActivityMetrics, table=True):
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "file_hash"),
+        Index("ix_activity_tenant_user_start", "tenant_id", "user_id", "start_time"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenant.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    user_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    created_at: datetime | None = Field(default_factory=get_datetime_utc)
+    source_filename: str | None = Field(default=None, max_length=255)
+    file_hash: str = Field(max_length=64)
+
+    hr_zones_s: list[float] | None = Field(default=None, sa_column=Column(JSONB))
+    pace_zones_s: list[float] | None = Field(default=None, sa_column=Column(JSONB))
+    power_zones_s: list[float] | None = Field(default=None, sa_column=Column(JSONB))
+    best_efforts: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
+    mean_max_power: dict[str, float] | None = Field(
+        default=None, sa_column=Column(JSONB)
+    )
+    mean_max_speed: dict[str, float] | None = Field(
+        default=None, sa_column=Column(JSONB)
+    )
+    route_preview: list[list[float]] | None = Field(
+        default=None, sa_column=Column(JSONB)
+    )
+
+
+class Lap(SQLModel, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenant.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    activity_id: uuid.UUID = Field(
+        foreign_key="activity.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    lap_index: int
+    start_time: datetime
+    start_offset_s: float
+    end_offset_s: float
+    start_distance_m: float
+    duration_s: float
+    moving_time_s: float
+    distance_m: float
+    avg_speed_mps: float | None = None
+    max_speed_mps: float | None = None
+    gap_speed_mps: float | None = None
+    avg_hr: float | None = None
+    max_hr: float | None = None
+    avg_cadence_spm: float | None = None
+    avg_power_w: float | None = None
+    max_power_w: float | None = None
+    avg_stride_m: float | None = None
+    elevation_gain_m: float | None = None
+    elevation_loss_m: float | None = None
+    calories: int | None = None
+    intensity: str | None = Field(default=None, max_length=32)
+    trigger_method: str | None = Field(default=None, max_length=32)
+
+
+class ActivityStream(SQLModel, table=True):
+    """Columnar 1-row-per-activity storage of the raw sensor channels."""
+
+    __tablename__ = "activity_stream"
+
+    activity_id: uuid.UUID = Field(
+        foreign_key="activity.id", primary_key=True, ondelete="CASCADE"
+    )
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenant.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    time_s: list[float] = Field(sa_column=Column(ARRAY(Float), nullable=False))
+    distance_m: list[float | None] = Field(
+        sa_column=Column(ARRAY(Float), nullable=False)
+    )
+    latitude: list[float | None] | None = Field(
+        default=None, sa_column=Column(ARRAY(Float))
+    )
+    longitude: list[float | None] | None = Field(
+        default=None, sa_column=Column(ARRAY(Float))
+    )
+    altitude_m: list[float | None] | None = Field(
+        default=None, sa_column=Column(ARRAY(Float))
+    )
+    heart_rate: list[float | None] | None = Field(
+        default=None, sa_column=Column(ARRAY(Float))
+    )
+    speed_mps: list[float | None] | None = Field(
+        default=None, sa_column=Column(ARRAY(Float))
+    )
+    cadence_spm: list[float | None] | None = Field(
+        default=None, sa_column=Column(ARRAY(Float))
+    )
+    power_w: list[float | None] | None = Field(
+        default=None, sa_column=Column(ARRAY(Float))
+    )
+
+
+class ActivityFile(SQLModel, table=True):
+    """Original uploaded file (gzip-compressed) for download / re-processing."""
+
+    __tablename__ = "activity_file"
+
+    activity_id: uuid.UUID = Field(
+        foreign_key="activity.id", primary_key=True, ondelete="CASCADE"
+    )
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenant.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    filename: str = Field(max_length=255)
+    size_bytes: int
+    content_gzip: bytes = Field(sa_column=Column(LargeBinary, nullable=False))
+
+
+class ActivityUpdate(SQLModel):
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    notes: str | None = Field(default=None, max_length=5000)
+    workout_type: WorkoutType | None = None
+    rpe: int | None = Field(default=None, ge=1, le=10)
+
+
+class BestEffort(SQLModel):
+    time_s: float
+    start_s: float
+    start_m: float
+
+
+class ActivityPublic(ActivityBase, ActivityMetrics):
     id: uuid.UUID
-    owner_id: uuid.UUID
     created_at: datetime | None = None
+    source_filename: str | None = None
+    hr_zones_s: list[float] | None = None
+    pace_zones_s: list[float] | None = None
+    power_zones_s: list[float] | None = None
+    best_efforts: dict[str, BestEffort] | None = None
+    route_preview: list[list[float]] | None = None
 
 
-class ItemsPublic(SQLModel):
-    data: list[ItemPublic]
+class ActivitiesPublic(SQLModel):
+    data: list[ActivityPublic]
     count: int
+
+
+class LapPublic(SQLModel):
+    lap_index: int
+    start_time: datetime
+    start_offset_s: float
+    end_offset_s: float
+    start_distance_m: float
+    duration_s: float
+    moving_time_s: float
+    distance_m: float
+    avg_speed_mps: float | None = None
+    max_speed_mps: float | None = None
+    gap_speed_mps: float | None = None
+    avg_hr: float | None = None
+    max_hr: float | None = None
+    avg_cadence_spm: float | None = None
+    avg_power_w: float | None = None
+    max_power_w: float | None = None
+    avg_stride_m: float | None = None
+    elevation_gain_m: float | None = None
+    elevation_loss_m: float | None = None
+    calories: int | None = None
+    intensity: str | None = None
+    trigger_method: str | None = None
+
+
+class Split(SQLModel):
+    index: int
+    distance_m: float
+    duration_s: float
+    start_s: float
+    start_m: float
+    avg_speed_mps: float | None = None
+    gap_speed_mps: float | None = None
+    avg_hr: float | None = None
+    avg_cadence_spm: float | None = None
+    avg_power_w: float | None = None
+    elevation_delta_m: float | None = None
+
+
+InsightSeverity = Literal["positive", "info", "warning", "critical"]
+
+
+class Insight(SQLModel):
+    code: str
+    severity: InsightSeverity
+    category: str
+    title: str
+    message: str
+    recommendation: str | None = None
+    metric: float | None = None
+
+
+class ActivityDetail(ActivityPublic):
+    laps: list[LapPublic]
+    splits: list[Split]
+    insights: list[Insight]
+    mean_max_power: dict[str, float] | None = None
+    mean_max_speed: dict[str, float] | None = None
+    hr_zone_bands: list[ZoneBand]
+    pace_zone_bands: list[ZoneBand]
+    power_zone_bands: list[ZoneBand]
+
+
+class ActivityStreams(SQLModel):
+    """Columnar telemetry. ``None`` entries mean "no sample"."""
+
+    time_s: list[float]
+    distance_m: list[float]
+    latitude: list[float | None] | None = None
+    longitude: list[float | None] | None = None
+    altitude_m: list[float | None] | None = None
+    heart_rate: list[float | None] | None = None
+    speed_mps: list[float | None] | None = None
+    cadence_spm: list[float | None] | None = None
+    power_w: list[float | None] | None = None
+    grade_pct: list[float | None] | None = None
+    gap_speed_mps: list[float | None] | None = None
+    stride_m: list[float | None] | None = None
+    moving: list[bool]
+
+
+UploadStatus = Literal["created", "duplicate", "error"]
+
+
+class UploadResult(SQLModel):
+    filename: str
+    status: UploadStatus
+    activity_id: uuid.UUID | None = None
+    message: str | None = None
+
+
+class UploadResponse(SQLModel):
+    results: list[UploadResult]
+    # The new runs moved the estimated thresholds enough that zones, load and
+    # workout types of the existing history are stale: call /recompute once
+    # the whole batch is in (batching avoids a recompute per file).
+    thresholds_changed: bool = False
+
+
+class RecomputeResult(SQLModel):
+    updated: int
+
+
+# ---------------------------------------------------------------------------
+# Goals
+# ---------------------------------------------------------------------------
+
+GoalType = Literal["distance", "duration", "activities", "elevation", "race_time"]
+GoalPeriod = Literal["week", "month", "year", "custom"]
+
+
+class GoalBase(SQLModel):
+    title: str = Field(min_length=1, max_length=255)
+    goal_type: str = Field(max_length=32)
+    period: str = Field(max_length=16)
+    # distance/elevation: meters, duration/race_time: seconds, activities: count
+    target_value: float = Field(gt=0)
+    race_distance_m: float | None = Field(default=None, gt=0)
+    start_date: date | None = None
+    end_date: date | None = None
+    is_active: bool = True
+
+
+class Goal(GoalBase, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenant.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    user_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    created_at: datetime | None = Field(default_factory=get_datetime_utc)
+
+
+class GoalCreate(SQLModel):
+    title: str = Field(min_length=1, max_length=255)
+    goal_type: GoalType
+    period: GoalPeriod
+    target_value: float = Field(gt=0)
+    race_distance_m: float | None = Field(default=None, gt=0)
+    start_date: date | None = None
+    end_date: date | None = None
+    is_active: bool = True
+
+    @model_validator(mode="after")
+    def _check_consistency(self) -> GoalCreate:
+        if self.goal_type == "race_time" and not self.race_distance_m:
+            raise ValueError("race_distance_m is required for race_time goals")
+        if self.period == "custom" and not (self.start_date and self.end_date):
+            raise ValueError("start_date and end_date are required for custom goals")
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValueError("end_date must be after start_date")
+        return self
+
+
+class GoalUpdate(SQLModel):
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    target_value: float | None = Field(default=None, gt=0)
+    race_distance_m: float | None = Field(default=None, gt=0)
+    start_date: date | None = None
+    end_date: date | None = None
+    is_active: bool | None = None
+
+
+class GoalProgressPoint(SQLModel):
+    date: date
+    value: float
+
+
+GoalStatus = Literal["achieved", "on_track", "behind", "at_risk", "no_data"]
+
+
+class GoalProgress(SQLModel):
+    period_start: date
+    period_end: date
+    current_value: float | None
+    target_value: float
+    expected_value: float | None = None
+    projected_value: float | None = None
+    pct: float
+    status: GoalStatus
+    days_left: int
+    history: list[GoalProgressPoint]
+
+
+class GoalPublic(GoalBase):
+    id: uuid.UUID
+    created_at: datetime | None = None
+    progress: GoalProgress
+
+
+class GoalsPublic(SQLModel):
+    data: list[GoalPublic]
+    count: int
+
+
+# ---------------------------------------------------------------------------
+# Analytics
+# ---------------------------------------------------------------------------
+
+
+class PeriodTotals(SQLModel):
+    distance_m: float = 0
+    moving_time_s: float = 0
+    count: int = 0
+    elevation_gain_m: float = 0
+    training_load: float = 0
+
+
+class FitnessState(SQLModel):
+    ctl: float
+    atl: float
+    tsb: float
+    acwr: float | None = None
+    ramp_rate: float | None = None
+    monotony: float | None = None
+
+
+class Overview(SQLModel):
+    this_week: PeriodTotals
+    last_week: PeriodTotals
+    this_month: PeriodTotals
+    this_year: PeriodTotals
+    all_time: PeriodTotals
+    fitness: FitnessState
+    vo2max: float | None = None
+    vo2max_delta_30d: float | None = None
+    vdot: float | None = None
+    thresholds: EffectiveThresholds
+    insights: list[Insight]
+    first_activity_date: date | None = None
+    last_activity_id: uuid.UUID | None = None
+
+
+class TrendBucket(SQLModel):
+    start: date
+    distance_m: float
+    moving_time_s: float
+    count: int
+    elevation_gain_m: float
+    training_load: float
+    avg_speed_mps: float | None = None
+    gap_speed_mps: float | None = None
+    avg_hr: float | None = None
+    avg_cadence_spm: float | None = None
+    avg_stride_m: float | None = None
+    avg_power_w: float | None = None
+    efficiency_factor: float | None = None
+    decoupling_pct: float | None = None
+    vo2max: float | None = None
+    longest_m: float = 0
+    hr_zones_s: list[float]
+    distance_by_type: dict[str, float]
+
+
+class Trends(SQLModel):
+    bucket: Literal["week", "month"]
+    buckets: list[TrendBucket]
+
+
+class FitnessDay(SQLModel):
+    date: date
+    load: float
+    distance_m: float
+    moving_time_s: float
+    count: int
+    ctl: float
+    atl: float
+    tsb: float
+    acwr: float | None = None
+
+
+class FitnessSeries(SQLModel):
+    days: list[FitnessDay]
+
+
+class RecordEntry(SQLModel):
+    value: float
+    activity_id: uuid.UUID
+    date: date
+    start_s: float | None = None
+
+
+class BestEffortRecord(SQLModel):
+    distance_m: float
+    label: str
+    all_time: RecordEntry | None = None
+    last_365: RecordEntry | None = None
+    last_90: RecordEntry | None = None
+    history: list[RecordEntry]
+
+
+class CurvePoint(SQLModel):
+    duration_s: int
+    value: float
+    activity_id: uuid.UUID
+    date: date
+
+
+class MeanMaxCurves(SQLModel):
+    all_time: list[CurvePoint]
+    last_365: list[CurvePoint]
+    last_90: list[CurvePoint]
+
+
+class RacePrediction(SQLModel):
+    distance_m: float
+    label: str
+    vdot_time_s: float | None = None
+    riegel_time_s: float | None = None
+    vo2max_time_s: float | None = None
+
+
+class TrainingPace(SQLModel):
+    name: str
+    description: str
+    min_speed_mps: float
+    max_speed_mps: float
+
+
+class Records(SQLModel):
+    best_efforts: list[BestEffortRecord]
+    power_curve: MeanMaxCurves
+    speed_curve: MeanMaxCurves
+    vdot: float | None = None
+    vdot_source: RecordEntry | None = None
+    vdot_effort_distance_m: float | None = None
+    vdot_effort_time_s: float | None = None
+    vo2max_estimate: float | None = None
+    predictions: list[RacePrediction]
+    training_paces: list[TrainingPace]
+
+
+class ActivityPoint(SQLModel):
+    id: uuid.UUID
+    name: str
+    start_time: datetime
+    workout_type: str
+    distance_m: float
+    moving_time_s: float
+    avg_speed_mps: float | None = None
+    gap_speed_mps: float | None = None
+    avg_hr: float | None = None
+    avg_cadence_spm: float | None = None
+    avg_power_w: float | None = None
+    efficiency_factor: float | None = None
+    decoupling_pct: float | None = None
+    vo2max_estimate: float | None = None
+    training_load: float | None = None
+
+
+class ActivityPoints(SQLModel):
+    data: list[ActivityPoint]
+
+
+# ---------------------------------------------------------------------------
+# Generic / auth
+# ---------------------------------------------------------------------------
 
 
 # Generic message

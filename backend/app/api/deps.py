@@ -1,8 +1,9 @@
 from collections.abc import Generator
+from datetime import tzinfo
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from pydantic import ValidationError
@@ -12,6 +13,7 @@ from app.core import security
 from app.core.config import settings
 from app.core.db import engine
 from app.models import TokenPayload, User
+from app.services.scope import TenantScope, resolve_tz
 
 reusable_oauth2 = OAuth2PasswordBearer(
     tokenUrl=f"{settings.API_V1_STR}/login/access-token"
@@ -55,3 +57,23 @@ def get_current_active_superuser(current_user: CurrentUser) -> User:
             status_code=403, detail="The user doesn't have enough privileges"
         )
     return current_user
+
+
+def get_tenant_scope(current_user: CurrentUser) -> TenantScope:
+    """Scope binding every domain query to the caller's tenant and identity."""
+    return TenantScope(tenant_id=current_user.tenant_id, user_id=current_user.id)
+
+
+ScopeDep = Annotated[TenantScope, Depends(get_tenant_scope)]
+
+
+def get_timezone(
+    tz: Annotated[
+        str | None,
+        Query(max_length=64, description="IANA time zone used for day/week bucketing"),
+    ] = None,
+) -> tzinfo:
+    return resolve_tz(tz)
+
+
+TimezoneDep = Annotated[tzinfo, Depends(get_timezone)]

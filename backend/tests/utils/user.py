@@ -3,7 +3,7 @@ from sqlmodel import Session
 
 from app import crud
 from app.core.config import settings
-from app.models import User, UserCreate, UserUpdate
+from app.models import Tenant, User, UserCreate, UserUpdate
 from tests.utils.utils import random_email, random_lower_string
 
 
@@ -17,6 +17,14 @@ def user_authentication_headers(
     auth_token = response["access_token"]
     headers = {"Authorization": f"Bearer {auth_token}"}
     return headers
+
+
+def create_tenant(db: Session, name: str | None = None) -> Tenant:
+    tenant = Tenant(name=name or random_lower_string())
+    db.add(tenant)
+    db.commit()
+    db.refresh(tenant)
+    return tenant
 
 
 def create_random_user(db: Session) -> User:
@@ -46,4 +54,12 @@ def authentication_token_from_email(
             raise Exception("User id not set")
         user = crud.update_user(session=db, db_user=user, user_in=user_in_update)
 
+    return user_authentication_headers(client=client, email=email, password=password)
+
+
+def new_user_headers(*, client: TestClient, db: Session) -> dict[str, str]:
+    """Create a brand-new user (own tenant) and return its auth headers."""
+    email = random_email()
+    password = random_lower_string()
+    crud.create_user(session=db, user_create=UserCreate(email=email, password=password))
     return user_authentication_headers(client=client, email=email, password=password)

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from app.api.deps import SessionDep
 from app.core.security import get_password_hash
 from app.models import (
+    Tenant,
     User,
     UserPublic,
 )
@@ -26,10 +27,14 @@ def create_user(user_in: PrivateUserCreate, session: SessionDep) -> Any:
     Create a new user.
     """
 
+    tenant = Tenant(name=user_in.full_name or user_in.email)
+    session.add(tenant)
+    session.flush()
     user = User(
         email=user_in.email,
         full_name=user_in.full_name,
         hashed_password=get_password_hash(user_in.password),
+        tenant_id=tenant.id,
     )
 
     session.add(user)
