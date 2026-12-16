@@ -1,4 +1,4 @@
-# FastAPI Project - Deployment
+# Running Performance - Deployment
 
 Deploy the project to [FastAPI Cloud](https://fastapicloud.com) with the included GitHub Actions workflow.
 
@@ -44,7 +44,9 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 ## Configure Continuous Deployment
 
-The included `.github/workflows/deploy.yml` workflow builds the frontend, prepares the database, and deploys the application whenever changes are pushed to `master`. You can also run it manually from the **Actions** tab.
+The included `.github/workflows/deploy.yml` workflow builds the frontend, prepares the database, and deploys the application whenever changes are pushed to `main`. You can also run it manually from the **Actions** tab.
+
+The workflow is **opt-in**: it only runs once the repository variable `DEPLOY_ENABLED` is set to `true`, so pushes do nothing until FastAPI Cloud and the secrets below are configured.
 
 Log in to FastAPI Cloud and configure the [deploy token](https://fastapicloud.com/docs/advanced-features/deploy-tokens/) and application ID as GitHub repository secrets:
 
@@ -59,6 +61,7 @@ The workflow runs database migrations and creates the first superuser before dep
 
 * `PROJECT_NAME`
 * `FIRST_SUPERUSER`
+* `DEPLOY_ENABLED` = `true` (once everything else is configured)
 
 Add these repository secrets:
 
@@ -88,10 +91,7 @@ For deployment to your own server, see the [Docker Compose deployment guide](./d
 
 ## GitHub Repository Automation
 
-Install the following GitHub Apps to enable the included repository automation:
+Optional GitHub Apps used by the included workflows:
 
-* [Latest Changes](https://github.com/apps/latest-changes) updates `release-notes.md` when a pull request is merged.
 * [PR Push](https://github.com/apps/pr-push) lets the pre-commit workflow push automated fixes to pull request branches.
-* [PR Submit](https://github.com/apps/pr-submit) lets the **Bump pre-commit hooks** and **Prepare Release** workflows create pull requests.
-
-To publish backend coverage reports for your public repository, [install Artifact Viewer](https://github.com/apps/artifact-viewer/installations/new) and set the Actions repository variable `ARTIFACT_VIEWER_ENABLED` to `true`. This makes reports from pushes and pull requests (including forks) public and adds a coverage status to pull requests.
+* [Artifact Viewer](https://github.com/apps/artifact-viewer/installations/new) makes the backend coverage report linked from the **Test Backend** summary viewable in the browser (public repositories).

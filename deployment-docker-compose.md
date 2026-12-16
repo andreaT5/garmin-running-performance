@@ -1,4 +1,4 @@
-# FastAPI Project - Docker Compose Deployment
+# Running Performance - Docker Compose Deployment
 
 You can deploy the project to your own remote server with Docker Compose. The deployment configuration includes Traefik to handle HTTPS and route incoming traffic to the application.
 

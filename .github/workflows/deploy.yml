@@ -3,9 +3,7 @@ name: Deploy
 on:
   push:
     branches:
-      - master
-    paths-ignore:
-      - release-notes.md
+      - main
   workflow_dispatch:
 
 permissions:
@@ -13,8 +11,9 @@ permissions:
 
 jobs:
   deploy:
-    # Do not deploy the template repository, only projects created from it
-    if: github.repository != 'fastapi/full-stack-fastapi-template'
+    # Opt-in: set the repository variable DEPLOY_ENABLED=true once the
+    # FastAPI Cloud app and its secrets are configured (see deployment.md)
+    if: github.repository != 'fastapi/full-stack-fastapi-template' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
