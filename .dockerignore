@@ -8,3 +8,6 @@ frontend/node_modules
 frontend/playwright-report
 frontend/test-results
 node_modules
+# Local secrets never go into an image
+.env
+.env.bak-*

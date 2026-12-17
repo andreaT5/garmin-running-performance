@@ -1,4 +1,6 @@
-FROM oven/bun:1 AS frontend-build
+# Static files: build them natively, even when the image targets another
+# platform (e.g. an amd64 server image built on an arm64 Mac)
+FROM --platform=$BUILDPLATFORM oven/bun:1 AS frontend-build
 
 WORKDIR /app
 

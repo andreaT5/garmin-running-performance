@@ -98,7 +98,9 @@ docker compose watch
 
 ## The `.env` File
 
-The tracked `.env` file contains local development defaults, passwords, and other configuration. Its hostnames use `localhost` for processes running on your machine. Docker Compose overrides hostnames such as the database and SMTP server with their Compose service names.
+The `.env` file holds your local settings and secrets. It is git-ignored: create or update it with `python3 scripts/generate_env.py`, which writes every key from the template (`.env.example`, committed), generates strong secrets for any still set to `changethis`, keeps the values you already set, and backs up the previous file. Add `--sync-docker` to apply new passwords to an existing database. After adding a setting to the stack, add it to the `TEMPLATE` list in the script and regenerate the template with `python3 scripts/generate_env.py --example`.
+
+Its hostnames use `localhost` for processes running on your machine. Docker Compose overrides hostnames such as the database and SMTP server with their Compose service names.
 
 Do not store deployment secrets in `.env`. Configure them as described in the [FastAPI Cloud deployment guide](./deployment.md) or the [Docker Compose deployment guide](./deployment-docker-compose.md).
 

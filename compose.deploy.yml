@@ -36,6 +36,8 @@ services:
 
   backend:
     restart: always
+    # Each process takes about 200 MB: use 1 on a small server (e.g. 1 GB RAM)
+    command: ["fastapi", "run", "--workers", "${BACKEND_WORKERS:-4}"]
     environment:
       FRONTEND_HOST: https://${DOMAIN:?Variable not set}
     labels:

@@ -2,6 +2,39 @@
 
 You can deploy the project to your own remote server with Docker Compose. The deployment configuration includes Traefik to handle HTTPS and route incoming traffic to the application.
 
+## Google Compute Engine (one script)
+
+`scripts/deploy_gce.sh` deploys to a Google Cloud VM, including the free-tier `e2-micro` (1 GB of memory) with Ubuntu. It needs the [gcloud CLI](https://cloud.google.com/sdk/docs/install) signed in (`gcloud auth login`) and Docker on your machine:
+
+```bash
+gcloud config set project <project-id>
+GCE_INSTANCE=<vm-name> GCE_ZONE=<zone> bash scripts/deploy_gce.sh
+```
+
+It is safe to re-run for every update. It:
+
+* prepares the VM once: 2 GB of swap, Docker, log rotation;
+* builds the image on your machine for `linux/amd64` and copies it to the VM, so the small VM never builds;
+* writes the server `.env` in `/opt/running-performance` on the VM, with secrets generated there (they never leave the VM; later deploys keep them) and a single backend process (`BACKEND_WORKERS=1`, about 200 MB);
+* starts the stack and checks `https://<domain>/api/v1/utils/health-check/`.
+
+The domain defaults to `<ip-with-dashes>.sslip.io`, a free DNS name that resolves to the VM's IP address, so Let's Encrypt can issue a certificate without a domain of your own. Pass `DOMAIN=run.example.com` to use yours (point its A record at the VM first). Either way, make the VM's external IP static and allow HTTP and HTTPS traffic:
+
+```bash
+gcloud compute addresses create <name> --addresses=<vm-ip> --region=<region>
+gcloud compute instances add-tags <vm-name> --zone=<zone> --tags=http-server,https-server
+```
+
+The admin password is `FIRST_SUPERUSER_PASSWORD` in the server `.env`. Read it on the VM, and set more values (such as the AI key) from your local `.env` without printing them:
+
+```bash
+gcloud compute ssh <vm-name> --zone=<zone> --command 'sudo grep ^FIRST_SUPERUSER /opt/running-performance/.env'
+grep '^AI_API_KEY=' .env | gcloud compute ssh <vm-name> --zone=<zone> --command \
+  'cd /opt/running-performance && sudo python3 scripts/generate_env.py --domain <domain> --update'
+```
+
+Then re-run the deploy script to apply them.
+
 ## Preparation
 
 * Have a remote server ready and available.

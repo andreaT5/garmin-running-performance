@@ -164,11 +164,14 @@ Built on the [Full Stack FastAPI Template](https://github.com/fastapi/full-stack
 
 ## Getting started
 
-The committed `.env` holds development placeholders. Replace every `changethis` value, and never commit real secrets. Then run:
+Create your local `.env` (git-ignored) with generated secrets, then start the stack:
 
 ```bash
+python3 scripts/generate_env.py
 docker compose watch
 ```
+
+The script lists every setting the stack uses (the template is `.env.example`, which CI uses as is), generates `SECRET_KEY`, `POSTGRES_PASSWORD` and `FIRST_SUPERUSER_PASSWORD`, and keeps any value you already set. It never prints the secrets: your admin password is `FIRST_SUPERUSER_PASSWORD` in `.env`. If a database already exists from an earlier start, add `--sync-docker` while the stack runs: it applies the passwords in `.env` to the database and the admin account, then recreates the containers.
 
 The first start builds the images; then a one-shot `prestart` service applies the database migrations and creates the first superuser before the backend starts. It runs on every start and does nothing when the database is already up to date.
 
@@ -239,7 +242,7 @@ cd frontend && bunx playwright test
 ## Deployment
 
 - **FastAPI Cloud**: see [deployment.md](./deployment.md). The `Deploy` workflow only runs when the repository variable `DEPLOY_ENABLED` is `true`, so pushing to `main` does nothing until the cloud app and its secrets are configured.
-- **Self-hosted with Docker Compose and Traefik**: see [deployment-docker-compose.md](./deployment-docker-compose.md).
+- **Self-hosted with Docker Compose and Traefik**: see [deployment-docker-compose.md](./deployment-docker-compose.md). It includes a one-script deploy to a Google Cloud VM (works on the free `e2-micro`).
 
 Before any deployment, change `SECRET_KEY`, `POSTGRES_PASSWORD` and `FIRST_SUPERUSER_PASSWORD`. To enable the AI coach and training plans, add `AI_API_KEY` as a secret of the deployment (see [AI features](#ai-features-coach-and-training-plans)).
 

@@ -18,6 +18,8 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      - name: Local settings from the template
+        run: cp .env.example .env
       - run: docker compose build
       - run: docker compose down -v --remove-orphans
       # No manual migration step: the prestart service must do it on its own

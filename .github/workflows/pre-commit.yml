@@ -38,6 +38,9 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
+      # The generate-client hook imports the app, which reads the root .env
+      - name: Local settings from the template
+        run: cp .env.example .env
       - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: 1.3.12
