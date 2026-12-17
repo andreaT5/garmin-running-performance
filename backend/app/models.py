@@ -886,6 +886,26 @@ PlanRevisionStatus = Literal["active", "proposed", "superseded", "rejected"]
 PlanWorkoutStatus = Literal["done", "missed", "today", "upcoming"]
 
 
+PlanStepKind = Literal["warmup", "run", "recovery", "cooldown"]
+
+
+class PlanStep(SQLModel):
+    """One step of a structured workout; no distance or duration: lap button."""
+
+    kind: PlanStepKind
+    distance_km: float | None = None
+    duration_min: float | None = None
+    target_pace: str | None = None
+    target_hr: str | None = None
+
+
+class PlanStepBlock(SQLModel):
+    """Steps run once (reps = 1) or repeated, e.g. 5 x (1 km fast, 2 min easy)."""
+
+    reps: int = 1
+    steps: list[PlanStep] = []
+
+
 class PlanWorkout(SQLModel):
     date: date
     type: PlanWorkoutType
@@ -896,6 +916,8 @@ class PlanWorkout(SQLModel):
     target_pace: str | None = None
     target_hr: str | None = None
     key: bool = False
+    # Structure of quality sessions, for the Garmin export; empty: one step
+    steps: list[PlanStepBlock] = []
 
 
 class PlanWeek(SQLModel):

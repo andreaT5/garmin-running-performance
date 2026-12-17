@@ -1,10 +1,10 @@
 import uuid
 from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from sqlmodel import Session, col
 
@@ -28,12 +28,13 @@ from app.models import (
     PlansPublic,
     PlanStatusPublic,
     PlanUpdate,
+    PlanWeek,
     TrainingPlan,
     get_datetime_utc,
 )
-from app.plans import context, engine, service
+from app.plans import context, engine, garmin, service
 from app.plans.engine import CreateSpec, PlanEvent
-from app.plans.rules import MAX_WEEKS, MIN_WEEKS, monday
+from app.plans.rules import MAX_WEEKS, MIN_WEEKS, monday, weeks_from_json
 from app.services.scope import TenantScope
 from app.services.thresholds import get_profile
 
@@ -401,6 +402,62 @@ def update_plan(
     session.commit()
     session.refresh(plan)
     return service.plan_detail(session, scope, plan, tz)
+
+
+def _active_weeks(session: Session, plan: TrainingPlan) -> list[PlanWeek]:
+    return weeks_from_json(service.active_revision(session, plan).weeks)
+
+
+def _attachment(content: bytes, media_type: str, name: str) -> Response:
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+@router.get(
+    "/{id}/workouts/{day}/fit",
+    response_class=Response,
+    responses={200: {"content": {"application/vnd.ant.fit": {}}}},
+)
+def download_workout_fit(
+    session: SessionDep, scope: ScopeDep, id: uuid.UUID, day: date
+) -> Response:
+    """The day's workout as a Garmin FIT workout file.
+
+    Copy it to the watch over USB, into GARMIN/NewFiles.
+    """
+    plan = _get_plan(session, scope, id)
+    for week in _active_weeks(session, plan):
+        for w in week.workouts:
+            if w.date == day:
+                return _attachment(
+                    garmin.encode_workout(w),
+                    "application/vnd.ant.fit",
+                    garmin.filename(w),
+                )
+    raise HTTPException(status_code=404, detail="No workout on this day")
+
+
+@router.get(
+    "/{id}/weeks/{index}/fit",
+    response_class=Response,
+    responses={200: {"content": {"application/zip": {}}}},
+)
+def download_week_fit(
+    session: SessionDep, scope: ScopeDep, id: uuid.UUID, index: int
+) -> Response:
+    """A week's workouts as Garmin FIT workout files, in a zip archive."""
+    plan = _get_plan(session, scope, id)
+    week = next((w for w in _active_weeks(session, plan) if w.index == index), None)
+    if week is None or not week.workouts:
+        raise HTTPException(status_code=404, detail="No workouts in this week")
+    return _attachment(
+        garmin.encode_zip(week.workouts),
+        "application/zip",
+        f"week-{index}-{week.start_date.isoformat()}.zip",
+    )
 
 
 @router.delete("/{id}")

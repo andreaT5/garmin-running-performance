@@ -65,6 +65,20 @@ function workout(day: Date, type: string, title: string, km: number) {
     target_pace: type === "tempo" ? "4:55/km" : "5:50-6:10/km",
     target_hr: "Z2",
     key: type !== "easy",
+    steps:
+      type === "tempo"
+        ? [
+            { reps: 1, steps: [{ kind: "warmup", duration_min: 10 }] },
+            {
+              reps: 3,
+              steps: [
+                { kind: "run", duration_min: 8, target_pace: "4:50-5:00/km" },
+                { kind: "recovery", duration_min: 1.5 },
+              ],
+            },
+            { reps: 1, steps: [{ kind: "cooldown", distance_km: 0.8 }] },
+          ]
+        : [],
     status,
     activities: [],
   }
@@ -166,7 +180,11 @@ async function mockPlans(
   page: Page,
   initial: ReturnType<typeof makePlan> | null,
 ) {
-  const state = { plan: initial, created: null as unknown }
+  const state = {
+    plan: initial,
+    created: null as unknown,
+    downloads: [] as string[],
+  }
   const json = (route: Route, body: unknown, status = 200) =>
     route.fulfill({ status, json: body })
   const summary = (p: ReturnType<typeof makePlan>) => {
@@ -202,6 +220,19 @@ async function mockPlans(
     }
     if (!state.plan) return json(route, { detail: "Plan not found" }, 404)
     if (path === "/plan-1") return json(route, state.plan)
+    const fit = path.match(/^\/plan-1\/workouts\/([\d-]+)\/fit$/)
+    if (fit) {
+      state.downloads.push(fit[1])
+      return route.fulfill({
+        contentType: "application/vnd.ant.fit",
+        headers: {
+          "content-disposition": `attachment; filename="${fit[1]}-tempo.fit"`,
+          // As the backend's CORS settings do
+          "access-control-expose-headers": "Content-Disposition",
+        },
+        body: Buffer.from([14, 16, 0, 0]),
+      })
+    }
     if (path === "/plan-1/review" && method === "POST") {
       const proposal = {
         ...revision(2, "review", "proposed"),
@@ -286,6 +317,20 @@ test("Create a plan: wizard, live progress, calendar", async ({ page }) => {
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByText("4:55/km")).toBeVisible()
   await expect(dialog.getByText("warm up 10 minutes")).toBeVisible()
+  // The structure the watch will follow
+  const steps = dialog.getByRole("list", { name: "Workout steps" })
+  await expect(steps).toContainText("Warm-up 10 min")
+  await expect(steps).toContainText("3 ×")
+  await expect(steps).toContainText("Run 8 min @ 4:50-5:00/km")
+  await expect(steps).toContainText("Recovery 1.5 min")
+  await expect(steps).toContainText("Cool-down 800 m")
+  const tempoDay = iso(addDays(thisMonday, 3))
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    dialog.getByRole("button", { name: "Download for Garmin (.fit)" }).click(),
+  ])
+  expect(download.suggestedFilename()).toBe(`${tempoDay}-tempo.fit`)
+  expect(state.downloads).toEqual([tempoDay])
   await page.keyboard.press("Escape")
 
   await page.getByRole("tab", { name: "Approach" }).click()

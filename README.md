@@ -100,6 +100,7 @@ The two runs are aligned on distance:
 - **Change days**: rebuild the rest of the plan around new running days; days already past are kept.
 - The calendar shows each week's phase, planned and actual km, and every session as done, missed, today or upcoming, linked to the run that matched it. Plans are generated in the background: closing the page does not lose them.
 - The AI coach can read your plan to answer questions about it.
+- **Workouts on your Garmin watch**: every session downloads as a FIT workout file (a week at a time as a zip). Quality sessions keep their structure: warm-up, repeats of work and recovery, cool-down, each with its duration or distance and a pace (or heart-rate) range the watch alerts on. Easy and long runs become one step at the target pace. Connect the watch over USB and copy the `.fit` files into its `GARMIN/NewFiles` folder: they appear in the watch's workouts list (Training › Workouts on most models), named with their date. On a Mac, recent watches need [OpenMTP](https://openmtp.ganeshrvel.com) to browse the watch. Plans made before this feature export quality sessions as warm-up, main set and cool-down ended with the lap button; the weeks a review or a rebuild rewrites get the full structure.
 
 ### AI coach (optional)
 

@@ -22,7 +22,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import PlanChange, PlanWeek, PlanWorkout
+from app.models import (
+    PlanChange,
+    PlanStep,
+    PlanStepBlock,
+    PlanStepKind,
+    PlanWeek,
+    PlanWorkout,
+)
 
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 DAY_NAMES = (
@@ -255,6 +262,20 @@ class _Out(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class DraftStep(_Out):
+    # Lenient on purpose: a malformed step is dropped, it never fails a plan
+    kind: str = "run"
+    distance_km: float | None = None
+    duration_min: float | None = None
+    target_pace: str | None = None
+    target_hr: str | None = None
+
+
+class DraftStepBlock(_Out):
+    reps: int = 1
+    steps: list[DraftStep] = Field(default_factory=list)
+
+
 class DraftWorkout(_Out):
     day: Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
     type: Literal["easy", "recovery", "long", "tempo", "intervals", "race"]
@@ -265,6 +286,7 @@ class DraftWorkout(_Out):
     target_pace: str | None = Field(default=None, max_length=60)
     target_hr: str | None = Field(default=None, max_length=60)
     key: bool = False
+    steps: list[DraftStepBlock] = Field(default_factory=list)
 
 
 class DraftWeek(_Out):
@@ -290,6 +312,27 @@ def _nullable(kind: str) -> dict[str, Any]:
     return {"type": [kind, "null"]}
 
 
+STEP_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "kind": {"type": "string", "enum": ["warmup", "run", "recovery", "cooldown"]},
+        "distance_km": _nullable("number"),
+        "duration_min": _nullable("number"),
+        "target_pace": _nullable("string"),
+        "target_hr": _nullable("string"),
+    },
+    "required": ["kind", "distance_km", "duration_min", "target_pace", "target_hr"],
+    "additionalProperties": False,
+}
+STEP_BLOCK_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "reps": {"type": "integer"},
+        "steps": {"type": "array", "items": STEP_SCHEMA},
+    },
+    "required": ["reps", "steps"],
+    "additionalProperties": False,
+}
 WORKOUT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -305,6 +348,7 @@ WORKOUT_SCHEMA: dict[str, Any] = {
         "target_pace": _nullable("string"),
         "target_hr": _nullable("string"),
         "key": {"type": "boolean"},
+        "steps": {"type": "array", "items": STEP_BLOCK_SCHEMA},
     },
     "required": [
         "day",
@@ -316,6 +360,7 @@ WORKOUT_SCHEMA: dict[str, Any] = {
         "target_pace",
         "target_hr",
         "key",
+        "steps",
     ],
     "additionalProperties": False,
 }
@@ -358,6 +403,69 @@ REVIEW_SCHEMA: dict[str, Any] = {
 # ---------------------------------------------------------------------------
 # Checking and laying out
 # ---------------------------------------------------------------------------
+
+
+# Limits that keep an exported workout loadable on a Garmin watch
+MAX_BLOCKS = 10
+MAX_STEPS_PER_BLOCK = 6
+MAX_REPS = 30
+MAX_FIT_STEPS = 40
+_STEP_KINDS: dict[str, PlanStepKind] = {
+    "warmup": "warmup",
+    "warm-up": "warmup",
+    "warm_up": "warmup",
+    "cooldown": "cooldown",
+    "cool-down": "cooldown",
+    "cool_down": "cooldown",
+    "recovery": "recovery",
+    "rest": "recovery",
+    "jog": "recovery",
+}
+
+
+def _text(value: str | None) -> str | None:
+    value = (value or "").strip()
+    return value[:60] or None
+
+
+def clean_steps(blocks: list[DraftStepBlock]) -> list[PlanStepBlock]:
+    """The model's workout structure, without what a watch cannot load.
+
+    Invalid values are dropped rather than reported: the structure only
+    feeds the Garmin export, which falls back to a simple workout.
+    """
+    out: list[PlanStepBlock] = []
+    fit_steps = 0
+    for block in blocks[:MAX_BLOCKS]:
+        steps: list[PlanStep] = []
+        for st in block.steps[:MAX_STEPS_PER_BLOCK]:
+            km = (
+                st.distance_km
+                if st.distance_km and 0.05 <= st.distance_km <= 60
+                else None
+            )
+            mins = (
+                st.duration_min
+                if st.duration_min and 0.1 <= st.duration_min <= 300
+                else None
+            )
+            steps.append(
+                PlanStep(
+                    kind=_STEP_KINDS.get(st.kind.strip().lower(), "run"),
+                    distance_km=round(km, 3) if km else None,
+                    duration_min=round(mins, 2) if mins else None,
+                    target_pace=_text(st.target_pace),
+                    target_hr=_text(st.target_hr),
+                )
+            )
+        if not steps:
+            continue
+        reps = min(max(block.reps, 1), MAX_REPS)
+        fit_steps += len(steps) + (1 if reps > 1 else 0)
+        if fit_steps > MAX_FIT_STEPS:
+            break
+        out.append(PlanStepBlock(reps=reps, steps=steps))
+    return out
 
 
 def workout_km(w: PlanWorkout | DraftWorkout, easy_speed_mps: float) -> float:
@@ -458,6 +566,7 @@ def check_weeks(
                 target_pace=w.target_pace,
                 target_hr=w.target_hr,
                 key=w.key,
+                steps=clean_steps(w.steps),
             )
         workouts = [seen[d] for d in sorted(seen)]
         runs = [w for w in workouts if w.type != "race"]

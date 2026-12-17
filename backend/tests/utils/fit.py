@@ -5,8 +5,9 @@ import json
 import math
 import zipfile
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
-from garmin_fit_sdk import Encoder, Profile
+from garmin_fit_sdk import Decoder, Encoder, Profile, Stream
 
 MESG = Profile["mesg_num"]
 DEG_TO_SEMICIRCLE = 2**31 / 180.0
@@ -125,3 +126,13 @@ def make_garmin_export(files: dict[str, bytes]) -> bytes:
             json.dumps([{"calendarDate": "2026-01-05", "deepSleepSeconds": 3600}]),
         )
     return outer.getvalue()
+
+
+def decode(data: bytes) -> dict[str, Any]:
+    """Every message of a FIT file, checked with Garmin's own decoder."""
+    decoder = Decoder(Stream.from_byte_array(bytearray(data)))
+    assert decoder.is_fit() and decoder.check_integrity()
+    decoder = Decoder(Stream.from_byte_array(bytearray(data)))
+    messages, errors = decoder.read()
+    assert errors == []
+    return cast(dict[str, Any], messages)

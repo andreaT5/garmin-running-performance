@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router"
-import { Check, ChevronDown, Footprints, Star, X } from "lucide-react"
+import { Check, ChevronDown, Download, Footprints, Star, X } from "lucide-react"
 import { useState } from "react"
 
-import type { PlanWeekView, PlanWorkoutView } from "@/client"
+import { PlansService, type PlanWeekView, type PlanWorkoutView } from "@/client"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -12,15 +12,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import useCustomToast from "@/hooks/useCustomToast"
+import { saveResponse } from "@/lib/download"
 import { fmtDate, fmtDuration, fmtKm, fmtShortDate } from "@/lib/format"
 import {
   DAYS,
   PHASE_LABELS,
+  stepLabel,
   WORKOUT_STYLES,
   weekday,
   workoutSize,
 } from "@/lib/plans"
 import { cn } from "@/lib/utils"
+import { handleError } from "@/utils"
 
 const STATUS_LABELS: Record<PlanWorkoutView["status"], string> = {
   done: "Done",
@@ -43,6 +47,81 @@ function StatusIcon({ status }: { status: PlanWorkoutView["status"] }) {
       />
     )
   return null
+}
+
+/** Download FIT workouts for a Garmin watch (one day, or a week as a zip). */
+function GarminDownload({
+  planId,
+  day,
+  week,
+  label,
+  fallbackName,
+  className,
+}: {
+  planId: string
+  day?: string
+  week?: number
+  label: string
+  fallbackName: string
+  className?: string
+}) {
+  const { showErrorToast } = useCustomToast()
+  const [busy, setBusy] = useState(false)
+  const download = async () => {
+    setBusy(true)
+    try {
+      const res =
+        day !== undefined
+          ? await PlansService.downloadWorkoutFit({
+              path: { id: planId, day },
+              responseType: "blob",
+            })
+          : await PlansService.downloadWeekFit({
+              path: { id: planId, index: week ?? 0 },
+              responseType: "blob",
+            })
+      saveResponse(res, fallbackName)
+    } catch (e) {
+      handleError.call(showErrorToast, e as Error)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={download}
+      disabled={busy}
+      className={className}
+    >
+      <Download className="size-3.5" /> {label}
+    </Button>
+  )
+}
+
+function WorkoutSteps({ workout }: { workout: PlanWorkoutView }) {
+  if (!workout.steps?.length) return null
+  return (
+    <ol className="flex flex-col gap-1 text-sm" aria-label="Workout steps">
+      {workout.steps.map((block, i) =>
+        (block.reps ?? 1) > 1 ? (
+          <li key={i}>
+            <span className="font-medium">{block.reps} ×</span>
+            <ul className="ml-4 list-disc">
+              {block.steps?.map((st, j) => (
+                <li key={j}>{stepLabel(st)}</li>
+              ))}
+            </ul>
+          </li>
+        ) : (
+          block.steps?.map((st, j) => (
+            <li key={`${i}-${j}`}>{stepLabel(st)}</li>
+          ))
+        ),
+      )}
+    </ol>
+  )
 }
 
 function WorkoutCard({
@@ -86,9 +165,11 @@ function WorkoutCard({
 }
 
 function WorkoutDialog({
+  planId,
   workout,
   onClose,
 }: {
+  planId: string
   workout: PlanWorkoutView | null
   onClose: () => void
 }) {
@@ -128,6 +209,20 @@ function WorkoutDialog({
                 {workout.description}
               </p>
             )}
+            <WorkoutSteps workout={workout} />
+            <div className="flex flex-col gap-1">
+              <GarminDownload
+                planId={planId}
+                day={workout.date}
+                label="Download for Garmin (.fit)"
+                fallbackName={`${workout.date}.fit`}
+                className="self-start"
+              />
+              <p className="text-xs text-muted-foreground">
+                Connect the watch over USB and copy the file into its
+                GARMIN/NewFiles folder: it appears among the watch's workouts.
+              </p>
+            </div>
             {!!workout.activities?.length && (
               <div className="flex flex-col gap-1.5">
                 <p className="text-xs font-medium text-muted-foreground">
@@ -155,9 +250,11 @@ function WorkoutDialog({
 }
 
 function Week({
+  planId,
   week,
   onOpen,
 }: {
+  planId: string
   week: PlanWeekView
   onOpen: (w: PlanWorkoutView) => void
 }) {
@@ -184,12 +281,23 @@ function Week({
           </span>
           {week.is_current && <Badge>This week</Badge>}
         </div>
-        <span className="text-xs tabular-nums text-muted-foreground">
-          {(past || week.is_current) && week.actual_km > 0
-            ? `${week.actual_km.toFixed(1)} of `
-            : ""}
-          {week.planned_km.toFixed(1)} km
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {(past || week.is_current) && week.actual_km > 0
+              ? `${week.actual_km.toFixed(1)} of `
+              : ""}
+            {week.planned_km.toFixed(1)} km
+          </span>
+          {!past && week.workouts.length > 0 && (
+            <GarminDownload
+              planId={planId}
+              week={week.index}
+              label="Garmin"
+              fallbackName={`week-${week.index}.zip`}
+              className="h-7 px-2 text-xs"
+            />
+          )}
+        </div>
       </header>
       {week.focus && (
         <p className="text-sm text-muted-foreground">{week.focus}</p>
@@ -237,7 +345,13 @@ function Week({
   )
 }
 
-export function PlanCalendar({ weeks }: { weeks: PlanWeekView[] }) {
+export function PlanCalendar({
+  planId,
+  weeks,
+}: {
+  planId: string
+  weeks: PlanWeekView[]
+}) {
   const [open, setOpen] = useState<PlanWorkoutView | null>(null)
   const [showPast, setShowPast] = useState(false)
   // Weeks before the current one fold away (all shown before the start
@@ -270,9 +384,13 @@ export function PlanCalendar({ weeks }: { weeks: PlanWeekView[] }) {
         </Button>
       )}
       {shown.map((w) => (
-        <Week key={w.index} week={w} onOpen={setOpen} />
+        <Week key={w.index} planId={planId} week={w} onOpen={setOpen} />
       ))}
-      <WorkoutDialog workout={open} onClose={() => setOpen(null)} />
+      <WorkoutDialog
+        planId={planId}
+        workout={open}
+        onClose={() => setOpen(null)}
+      />
     </div>
   )
 }

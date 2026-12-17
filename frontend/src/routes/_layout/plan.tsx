@@ -457,7 +457,7 @@ function PlanScreen({
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
         <TabsContent value="calendar" className="pt-2">
-          <PlanCalendar weeks={plan.weeks} />
+          <PlanCalendar planId={plan.id} weeks={plan.weeks} />
         </TabsContent>
         <TabsContent value="approach" className="pt-2">
           <Card>

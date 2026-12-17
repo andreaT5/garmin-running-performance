@@ -1,6 +1,8 @@
+import io
 import json
 import re
 import uuid
+import zipfile
 from collections.abc import Generator
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -25,6 +27,7 @@ from app.models import (
 from app.plans.prompt import PLAN_SYSTEM_PROMPT, REVIEW_SYSTEM_PROMPT
 from app.plans.rules import DAY_NAMES, DAYS, monday, weeks_to_json
 from tests.utils.coach import FakeAI, parse_sse, stream
+from tests.utils.fit import decode
 from tests.utils.tcx import make_tcx, upload_tcx
 from tests.utils.user import new_user_headers
 
@@ -690,3 +693,115 @@ def test_locks_quota_ownership_and_lifecycle(
     assert client.get(url, headers=athlete).status_code == 404
     # The race goal stays
     assert str(goal_id) in _goals(client, athlete)
+
+
+def test_generated_steps_are_kept_and_exported(
+    client: TestClient, athlete: dict[str, str], fake: FakeAI
+) -> None:
+    def with_steps(params: dict[str, Any]) -> list[dict[str, Any]]:
+        weeks = _weeks_for(_data(params))
+        long_run = next(w for w in weeks[1]["workouts"] if w["type"] == "long")
+        long_run["steps"] = [
+            {
+                "reps": 1,
+                "steps": [
+                    {
+                        "kind": "run",
+                        "distance_km": long_run["distance_km"] - 2,
+                        "duration_min": None,
+                        "target_pace": "5:50-6:10/km",
+                        "target_hr": None,
+                    }
+                ],
+            },
+            {
+                "reps": 2,
+                "steps": [
+                    {
+                        "kind": "run",
+                        "distance_km": 1,
+                        "duration_min": None,
+                        "target_pace": "5:05/km",
+                        "target_hr": None,
+                    },
+                    # Malformed values are dropped, never fatal
+                    {
+                        "kind": "jog",
+                        "distance_km": -1,
+                        "duration_min": None,
+                        "target_pace": None,
+                        "target_hr": None,
+                    },
+                ],
+            },
+        ]
+        plan = {"title": "Plan", "summary": "Approach", "weeks": weeks}
+        return stream(json.dumps(plan), usage=(5000, 3000, 0))
+
+    fake.then(with_steps)
+    events = _create(client, athlete)
+    plan_id = events[-1][1]["plan_id"]
+    (request,) = fake.calls
+    schema = request["response_format"]["json_schema"]["schema"]
+    workout_schema = schema["properties"]["weeks"]["items"]["properties"]["workouts"]
+    assert "steps" in workout_schema["items"]["required"]
+
+    plan = client.get(
+        f"{API}/{plan_id}", headers=athlete, params={"tz": "Europe/Rome"}
+    ).json()
+    week = plan["weeks"][1]
+    long_run = next(w for w in week["workouts"] if w["type"] == "long")
+    first, repeat = long_run["steps"]
+    assert first["steps"][0]["target_pace"] == "5:50-6:10/km"
+    assert repeat["reps"] == 2
+    assert [s["kind"] for s in repeat["steps"]] == ["run", "recovery"]
+    assert repeat["steps"][1]["distance_km"] is None
+
+    r = client.get(f"{API}/{plan_id}/workouts/{long_run['date']}/fit", headers=athlete)
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/vnd.ant.fit"
+    assert r.headers["content-disposition"].endswith('.fit"')
+    steps = decode(r.content)["workout_step_mesgs"]
+    assert [s["intensity"] for s in steps[:3]] == ["active", "active", "recovery"]
+    assert steps[3]["repeat_steps"] == 2 and steps[3]["duration_step"] == 1
+
+
+def test_fit_downloads(
+    client: TestClient, athlete: dict[str, str], db: Session
+) -> None:
+    user = _user(db, athlete, client)
+    plan = _seed_plan(db, user)
+    url = f"{API}/{plan.id}"
+    detail = client.get(url, headers=athlete, params={"tz": "Europe/Rome"}).json()
+    week = detail["weeks"][2]
+    tempo = next(w for w in week["workouts"] if w["type"] == "tempo")
+
+    r = client.get(f"{url}/workouts/{tempo['date']}/fit", headers=athlete)
+    assert r.status_code == 200
+    assert r.headers["content-disposition"] == (
+        f'attachment; filename="{tempo["date"]}-tempo-7.fit"'
+    )
+    (workout,) = decode(r.content)["workout_mesgs"]
+    assert workout["wkt_name"].endswith("Tempo 7")
+    # No steps: warm-up, main set and cool-down end with the lap button
+    assert len(decode(r.content)["workout_step_mesgs"]) == 3
+
+    r = client.get(f"{url}/weeks/{week['index']}/fit", headers=athlete)
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(r.content)) as archive:
+        assert len(archive.namelist()) == len(week["workouts"]) == 3
+        for name in archive.namelist():
+            decode(archive.read(name))
+
+    monday_free = week["start_date"]
+    assert (
+        client.get(f"{url}/workouts/{monday_free}/fit", headers=athlete).status_code
+        == 404
+    )
+    assert client.get(f"{url}/weeks/99/fit", headers=athlete).status_code == 404
+    other = new_user_headers(client=client, db=db)
+    assert (
+        client.get(f"{url}/workouts/{tempo['date']}/fit", headers=other).status_code
+        == 404
+    )
+    assert client.get(f"{url}/weeks/1/fit", headers=other).status_code == 404

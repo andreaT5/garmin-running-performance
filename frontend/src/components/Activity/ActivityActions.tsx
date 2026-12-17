@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/select"
 import { useInvalidateAll } from "@/hooks/queries"
 import useCustomToast from "@/hooks/useCustomToast"
+import { filenameFromDisposition } from "@/lib/download"
 import {
   WORKOUT_LABELS,
   WORKOUT_TYPES,
@@ -244,10 +245,6 @@ export function DownloadActivity({ activity }: { activity: ActivityDetail }) {
       <Download className="size-3.5" /> Original file
     </Button>
   )
-}
-
-function filenameFromDisposition(header: string | null | undefined) {
-  return header?.match(/filename="([^"]+)"/)?.[1] ?? null
 }
 
 export function DeleteActivity({ activity }: { activity: ActivityDetail }) {

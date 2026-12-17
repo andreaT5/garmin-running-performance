@@ -6,7 +6,7 @@
  * `done` or `error`). The job keeps running if the page is closed, so the
  * page can resume by polling `GET /plans/jobs/{id}`.
  */
-import type { PlanWeekView, PlanWorkout } from "@/client"
+import type { PlanStep, PlanWeekView, PlanWorkout } from "@/client"
 import { postEventStream } from "@/lib/sse"
 
 export interface PlanProgress {
@@ -118,4 +118,28 @@ export function workoutSize(w: {
   if (w.distance_km) return `${w.distance_km.toFixed(1).replace(/\.0$/, "")} km`
   if (w.duration_min) return `${Math.round(w.duration_min)} min`
   return ""
+}
+
+const STEP_KINDS: Record<PlanStep["kind"], string> = {
+  warmup: "Warm-up",
+  run: "Run",
+  recovery: "Recovery",
+  cooldown: "Cool-down",
+}
+
+/** "Run 1 km @ 4:10-4:20/km", "Recovery 90 s", "Warm-up until lap". */
+export function stepLabel(s: PlanStep): string {
+  let size = "until lap"
+  if (s.distance_km)
+    size =
+      s.distance_km < 1
+        ? `${Math.round(s.distance_km * 1000)} m`
+        : `${+s.distance_km.toFixed(2)} km`
+  else if (s.duration_min)
+    size =
+      s.duration_min < 1
+        ? `${Math.round(s.duration_min * 60)} s`
+        : `${+s.duration_min.toFixed(1)} min`
+  const target = s.target_pace || s.target_hr
+  return `${STEP_KINDS[s.kind]} ${size}${target ? ` @ ${target}` : ""}`
 }

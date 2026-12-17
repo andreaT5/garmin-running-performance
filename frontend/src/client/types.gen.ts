@@ -1887,6 +1887,50 @@ export type PlanStatusPublic = {
 };
 
 /**
+ * PlanStep
+ *
+ * One step of a structured workout; no distance or duration: lap button.
+ */
+export type PlanStep = {
+    /**
+     * Kind
+     */
+    kind: 'warmup' | 'run' | 'recovery' | 'cooldown';
+    /**
+     * Distance Km
+     */
+    distance_km?: number | null;
+    /**
+     * Duration Min
+     */
+    duration_min?: number | null;
+    /**
+     * Target Pace
+     */
+    target_pace?: string | null;
+    /**
+     * Target Hr
+     */
+    target_hr?: string | null;
+};
+
+/**
+ * PlanStepBlock
+ *
+ * Steps run once (reps = 1) or repeated, e.g. 5 x (1 km fast, 2 min easy).
+ */
+export type PlanStepBlock = {
+    /**
+     * Reps
+     */
+    reps?: number;
+    /**
+     * Steps
+     */
+    steps?: Array<PlanStep>;
+};
+
+/**
  * PlanSummary
  */
 export type PlanSummary = {
@@ -2032,6 +2076,10 @@ export type PlanWorkout = {
      * Key
      */
     key?: boolean;
+    /**
+     * Steps
+     */
+    steps?: Array<PlanStepBlock>;
 };
 
 /**
@@ -2074,6 +2122,10 @@ export type PlanWorkoutView = {
      * Key
      */
     key?: boolean;
+    /**
+     * Steps
+     */
+    steps?: Array<PlanStepBlock>;
     /**
      * Status
      */
@@ -4241,6 +4293,72 @@ export type plansRejectRevisionResponses = {
 };
 
 export type plansRejectRevisionResponse = plansRejectRevisionResponses[keyof plansRejectRevisionResponses];
+
+export type plansDownloadWorkoutFitData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+        /**
+         * Day
+         */
+        day: string;
+    };
+    query?: never;
+    url: '/api/v1/plans/{id}/workouts/{day}/fit';
+};
+
+export type plansDownloadWorkoutFitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansDownloadWorkoutFitError = plansDownloadWorkoutFitErrors[keyof plansDownloadWorkoutFitErrors];
+
+export type plansDownloadWorkoutFitResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type plansDownloadWeekFitData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+        /**
+         * Index
+         */
+        index: number;
+    };
+    query?: never;
+    url: '/api/v1/plans/{id}/weeks/{index}/fit';
+};
+
+export type plansDownloadWeekFitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansDownloadWeekFitError = plansDownloadWeekFitErrors[keyof plansDownloadWeekFitErrors];
+
+export type plansDownloadWeekFitResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type plansDownloadWeekFitResponse = plansDownloadWeekFitResponses[keyof plansDownloadWeekFitResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

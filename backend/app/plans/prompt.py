@@ -44,6 +44,16 @@ distance.
 cool-down) and the purpose in one or two sentences.
 - distance_km (preferred) and/or duration_min; target_pace and target_hr as \
 strings, or null; key = true for quality sessions and long runs.
+- steps: the structure the athlete's Garmin watch will guide them through. \
+Required for tempo and intervals workouts, and for long runs with a faster \
+section; an empty list for every other workout. A list of blocks, in order, \
+each with "reps" (1 for a single pass, e.g. 5 for 5 repetitions) and its \
+"steps". Each step has "kind" (warmup | run | recovery | cooldown), \
+distance_km or duration_min (both null: the athlete presses the lap button) \
+and target_pace as "m:ss-m:ss/km" (or target_hr as "140-150 bpm"). Example \
+for "5 x 1 km": [{"reps": 1, "steps": [warmup 15 min]}, {"reps": 5, "steps": \
+[run 1 km at 4:10-4:20/km, recovery 2 min]}, {"reps": 1, "steps": [cooldown \
+10 min]}]. The steps must match the description, distance and paces.
 """
 
 PLAN_SYSTEM_PROMPT = (
