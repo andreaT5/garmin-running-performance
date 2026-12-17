@@ -102,7 +102,13 @@ test("Import a full Garmin export: only runs leave the browser", async ({
     expect(body).not.toContain("@example.com")
   }
 
+  // The dialog ignores Escape while it still recalculates thresholds after
+  // the uploads: wait until it is idle
+  await expect(
+    page.getByRole("button", { name: /Uploading…|Recalculating…/ }),
+  ).toHaveCount(0)
   await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
   await expect(page.getByRole("link", { name: /Run/ }).first()).toBeVisible()
   await expect(page.getByRole("row")).toHaveCount(3) // header + 2 runs
 })
