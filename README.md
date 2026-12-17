@@ -153,7 +153,7 @@ Built on the [Full Stack FastAPI Template](https://github.com/fastapi/full-stack
   - Leaflet for the map
   - zip.js to read Garmin exports in the browser, and a small FIT header reader to keep only runs
 - **Tests**: Pytest for analytics, FIT parsing, the API, the coach loop and plan generation (with a scripted fake model, plus the real SDK over a mocked transport), the plan guardrails and tenant isolation. Playwright end-to-end tests cover upload, the Garmin export import, telemetry, sign-up rules, and the coach and plan UIs (with mocked streams).
-- **Ops**: Docker Compose (Traefik, Postgres, Adminer, Mailpit); GitHub Actions for tests, end-to-end tests and an opt-in deploy.
+- **Ops**: Docker Compose (Traefik, Postgres, Mailpit); GitHub Actions for tests, end-to-end tests and an opt-in deploy.
 
 ### Multi-tenancy
 
@@ -174,7 +174,7 @@ The first start builds the images; then a one-shot `prestart` service applies th
 
 - App: http://localhost:8000. Log in with `FIRST_SUPERUSER` / `FIRST_SUPERUSER_PASSWORD` from `.env`.
 - API docs: http://localhost:8000/docs
-- Adminer: http://localhost:8080. Mailpit: http://localhost:8025
+- Mailpit: http://localhost:8025
 
 For local development without Docker (FastAPI and the Vite dev server), see [development.md](./development.md).
 

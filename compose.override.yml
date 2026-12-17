@@ -27,10 +27,6 @@ services:
     ports:
       - "5432:5432"
 
-  adminer:
-    ports:
-      - "8080:8080"
-
   backend:
     ports:
       - "8000:8000"
