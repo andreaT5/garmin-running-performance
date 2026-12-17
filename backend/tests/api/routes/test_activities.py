@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.models import ActivityStream, Lap
+from tests.utils.fit import make_fit, make_garmin_export
 from tests.utils.tcx import make_tcx, random_start, upload_tcx
 from tests.utils.user import new_user_headers
 
@@ -238,3 +239,68 @@ def test_same_file_can_be_uploaded_by_different_tenants(
 
 def test_requires_authentication(client: TestClient) -> None:
     assert client.get(f"{API}/").status_code == 401
+
+
+def _post_files(
+    client: TestClient, headers: dict[str, str], files: list[tuple[str, bytes]]
+) -> list[dict[str, object]]:
+    r = client.post(
+        f"{API}/upload",
+        headers=headers,
+        files=[("files", (n, d, "application/octet-stream")) for n, d in files],
+    )
+    assert r.status_code == 200, r.text
+    return r.json()["results"]
+
+
+def test_upload_fit_files(client: TestClient, db: Session) -> None:
+    headers = new_user_headers(client=client, db=db)
+    run_start = random_start()
+    results = _post_files(
+        client,
+        headers,
+        [
+            ("run.fit", make_fit(start=run_start, laps=[(900, 3.1), (300, 4.0)])),
+            ("ride.fit", make_fit(start=random_start(), sport="cycling")),
+            ("steps.fit", make_fit(file_type="monitoring_b")),
+            ("broken.fit", b"\x0e\x10\x00\x00\x10\x00\x00\x00.FIT" + b"\xff" * 64),
+        ],
+    )
+    assert [r["status"] for r in results] == ["created", "skipped", "skipped", "error"]
+    assert "cycling" in str(results[1]["message"])
+    assert "Not an activity file" in str(results[2]["message"])
+
+    activity_id = results[0]["activity_id"]
+    detail = client.get(f"{API}/{activity_id}", headers=headers).json()
+    assert detail["sport"] == "Running"
+    assert len(detail["laps"]) == 2
+    assert detail["avg_cadence_spm"] == pytest.approx(170, abs=1)
+
+    # The original FIT comes back byte-for-byte with the right type
+    r = client.get(f"{API}/{activity_id}/file", headers=headers)
+    assert r.headers["content-type"] == "application/vnd.ant.fit"
+    assert 'filename="run.fit"' in r.headers["content-disposition"]
+    assert r.content[8:12] == b".FIT"
+
+    # The same run exported as TCX is recognised as a duplicate
+    tcx = make_tcx(start=run_start, laps=[(900, 3.1), (300, 4.0)])
+    assert upload_tcx(client, headers, tcx)["status"] == "duplicate"
+
+
+def test_upload_zip_of_fit_files(client: TestClient, athlete: dict[str, str]) -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("a.fit", make_fit(start=random_start()))
+        zf.writestr("b.fit.gz", gzip.compress(make_fit(start=random_start())))
+        zf.writestr("c.tcx", make_tcx(start=random_start()))
+    results = _post_files(client, athlete, [("bundle.zip", buf.getvalue())])
+    assert [r["status"] for r in results] == ["created", "created", "created"]
+
+
+def test_full_garmin_export_points_to_the_browser_import(
+    client: TestClient, athlete: dict[str, str]
+) -> None:
+    export = make_garmin_export({"x_1.fit": make_fit(start=random_start())})
+    [result] = _post_files(client, athlete, [("garmin.zip", export)])
+    assert result["status"] == "error"
+    assert "Garmin account export" in str(result["message"])

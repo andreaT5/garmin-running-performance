@@ -4,6 +4,7 @@ import {
   ActivitiesService,
   AnalyticsService,
   AthleteService,
+  CoachService,
   GoalsService,
 } from "@/client"
 import { TZ } from "@/lib/format"
@@ -71,6 +72,30 @@ export const profileQuery = () =>
   queryOptions({
     queryKey: ["athlete", "profile"],
     queryFn: async () => (await AthleteService.readProfile()).data,
+  })
+
+export const coachStatusQuery = () =>
+  queryOptions({
+    queryKey: ["coach", "status"],
+    queryFn: async () => (await CoachService.readStatus()).data,
+    staleTime: 60_000,
+  })
+
+export const coachThreadsQuery = (activityId?: string) =>
+  queryOptions({
+    queryKey: ["coach", "threads", activityId ?? "all"],
+    queryFn: async () =>
+      (
+        await CoachService.readThreads({
+          query: activityId ? { activity_id: activityId } : {},
+        })
+      ).data,
+  })
+
+export const coachThreadQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["coach", "thread", id],
+    queryFn: async () => (await CoachService.readThread({ path: { id } })).data,
   })
 
 /** Everything derived from the activity set must refresh after a mutation. */

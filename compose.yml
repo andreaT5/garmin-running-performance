@@ -63,6 +63,11 @@ services:
       EMAILS_FROM_EMAIL: ${EMAILS_FROM_EMAIL}
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/app
       SENTRY_DSN: ${SENTRY_DSN:-}
+      # Optional AI coach: leave ANTHROPIC_API_KEY empty to keep it off
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      COACH_MODEL: ${COACH_MODEL:-claude-opus-5-5}
+      COACH_EFFORT: ${COACH_EFFORT:-medium}
+      COACH_DAILY_MESSAGES: ${COACH_DAILY_MESSAGES:-40}
 
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/utils/health-check/"]

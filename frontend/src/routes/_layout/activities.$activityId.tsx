@@ -17,6 +17,7 @@ import {
 } from "@/components/Activity/LapsTable"
 import { SplitsChart } from "@/components/Activity/SplitsChart"
 import { ZoneBars } from "@/components/Activity/ZoneBars"
+import { DebriefCard } from "@/components/Coach/DebriefCard"
 import { InsightsList } from "@/components/Common/InsightsList"
 import { Segmented } from "@/components/Common/Segmented"
 import { StatTile } from "@/components/Common/StatTile"
@@ -476,6 +477,8 @@ function ActivityView({
           <h2 className="text-lg font-semibold">Coaching insights</h2>
           <InsightsList insights={a.insights} />
         </section>
+
+        <DebriefCard activityId={a.id} />
 
         {a.notes && (
           <Card>

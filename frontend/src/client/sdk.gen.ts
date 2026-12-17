@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { activitiesDeleteActivityData, activitiesDeleteActivityErrors, activitiesDeleteActivityResponses, activitiesDownloadActivityFileData, activitiesDownloadActivityFileErrors, activitiesDownloadActivityFileResponses, activitiesReadActivitiesData, activitiesReadActivitiesErrors, activitiesReadActivitiesResponses, activitiesReadActivityData, activitiesReadActivityErrors, activitiesReadActivityResponses, activitiesReadActivityStreamsData, activitiesReadActivityStreamsErrors, activitiesReadActivityStreamsResponses, activitiesRecomputeActivitiesData, activitiesRecomputeActivitiesResponses, activitiesUpdateActivityData, activitiesUpdateActivityErrors, activitiesUpdateActivityResponses, activitiesUploadActivitiesData, activitiesUploadActivitiesErrors, activitiesUploadActivitiesResponses, analyticsReadActivityPointsData, analyticsReadActivityPointsErrors, analyticsReadActivityPointsResponses, analyticsReadFitnessData, analyticsReadFitnessErrors, analyticsReadFitnessResponses, analyticsReadOverviewData, analyticsReadOverviewErrors, analyticsReadOverviewResponses, analyticsReadRecordsData, analyticsReadRecordsErrors, analyticsReadRecordsResponses, analyticsReadTrendsData, analyticsReadTrendsErrors, analyticsReadTrendsResponses, athleteReadProfileData, athleteReadProfileResponses, athleteUpdateProfileData, athleteUpdateProfileErrors, athleteUpdateProfileResponses, goalsCreateGoalData, goalsCreateGoalErrors, goalsCreateGoalResponses, goalsDeleteGoalData, goalsDeleteGoalErrors, goalsDeleteGoalResponses, goalsReadGoalsData, goalsReadGoalsErrors, goalsReadGoalsResponses, goalsUpdateGoalData, goalsUpdateGoalErrors, goalsUpdateGoalResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { activitiesDeleteActivityData, activitiesDeleteActivityErrors, activitiesDeleteActivityResponses, activitiesDownloadActivityFileData, activitiesDownloadActivityFileErrors, activitiesDownloadActivityFileResponses, activitiesReadActivitiesData, activitiesReadActivitiesErrors, activitiesReadActivitiesResponses, activitiesReadActivityData, activitiesReadActivityErrors, activitiesReadActivityResponses, activitiesReadActivityStreamsData, activitiesReadActivityStreamsErrors, activitiesReadActivityStreamsResponses, activitiesRecomputeActivitiesData, activitiesRecomputeActivitiesResponses, activitiesUpdateActivityData, activitiesUpdateActivityErrors, activitiesUpdateActivityResponses, activitiesUploadActivitiesData, activitiesUploadActivitiesErrors, activitiesUploadActivitiesResponses, analyticsReadActivityPointsData, analyticsReadActivityPointsErrors, analyticsReadActivityPointsResponses, analyticsReadFitnessData, analyticsReadFitnessErrors, analyticsReadFitnessResponses, analyticsReadOverviewData, analyticsReadOverviewErrors, analyticsReadOverviewResponses, analyticsReadRecordsData, analyticsReadRecordsErrors, analyticsReadRecordsResponses, analyticsReadTrendsData, analyticsReadTrendsErrors, analyticsReadTrendsResponses, athleteReadProfileData, athleteReadProfileResponses, athleteUpdateProfileData, athleteUpdateProfileErrors, athleteUpdateProfileResponses, coachCreateThreadData, coachCreateThreadErrors, coachCreateThreadResponses, coachDeleteThreadData, coachDeleteThreadErrors, coachDeleteThreadResponses, coachPostMessageData, coachPostMessageErrors, coachPostMessageResponses, coachReadStatusData, coachReadStatusResponses, coachReadThreadData, coachReadThreadErrors, coachReadThreadResponses, coachReadThreadsData, coachReadThreadsErrors, coachReadThreadsResponses, goalsCreateGoalData, goalsCreateGoalErrors, goalsCreateGoalResponses, goalsDeleteGoalData, goalsDeleteGoalErrors, goalsDeleteGoalResponses, goalsReadGoalsData, goalsReadGoalsErrors, goalsReadGoalsResponses, goalsUpdateGoalData, goalsUpdateGoalErrors, goalsUpdateGoalResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -302,7 +302,10 @@ export class ActivitiesService {
     /**
      * Upload Activities
      *
-     * Upload one or more Garmin TCX files (also gzip or zip archives).
+     * Upload Garmin TCX or FIT files (also gzip or zip archives).
+     *
+     * Only running activities are imported: other sports and non-activity FIT
+     * files (monitoring, sleep, settings) are reported as `skipped`.
      *
      * Runs are analysed with the thresholds in effect before the upload. When the
      * batch moves the estimated thresholds, `thresholds_changed` is set and the
@@ -397,7 +400,7 @@ export class ActivitiesService {
     /**
      * Download Activity File
      *
-     * Download the original TCX file.
+     * Download the original uploaded file (TCX or FIT).
      */
     public static downloadActivityFile<ThrowOnError extends boolean = true>(options: Options<activitiesDownloadActivityFileData, ThrowOnError>) {
         return (options.client ?? client).get<activitiesDownloadActivityFileResponses, activitiesDownloadActivityFileErrors, ThrowOnError>({
@@ -566,6 +569,102 @@ export class GoalsService {
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/goals/{id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class CoachService {
+    /**
+     * Read Status
+     *
+     * Whether the coach is available, and the athlete's usage of the daily quota.
+     */
+    public static readStatus<ThrowOnError extends boolean = true>(options?: Options<coachReadStatusData, ThrowOnError>) {
+        return (options?.client ?? client).get<coachReadStatusResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/coach/status',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Threads
+     *
+     * Conversations, most recent first (optionally the debriefs of one run).
+     */
+    public static readThreads<ThrowOnError extends boolean = true>(options?: Options<coachReadThreadsData, ThrowOnError>) {
+        return (options?.client ?? client).get<coachReadThreadsResponses, coachReadThreadsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/coach/threads',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Thread
+     *
+     * Start a conversation; with `activity_id` it is a debrief of that run.
+     */
+    public static createThread<ThrowOnError extends boolean = true>(options: Options<coachCreateThreadData, ThrowOnError>) {
+        return (options.client ?? client).post<coachCreateThreadResponses, coachCreateThreadErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/coach/threads',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete Thread
+     */
+    public static deleteThread<ThrowOnError extends boolean = true>(options: Options<coachDeleteThreadData, ThrowOnError>) {
+        return (options.client ?? client).delete<coachDeleteThreadResponses, coachDeleteThreadErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/coach/threads/{id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Thread
+     *
+     * A conversation with its visible messages.
+     */
+    public static readThread<ThrowOnError extends boolean = true>(options: Options<coachReadThreadData, ThrowOnError>) {
+        return (options.client ?? client).get<coachReadThreadResponses, coachReadThreadErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/coach/threads/{id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Post Message
+     *
+     * Send a message and stream the coach's answer as Server-Sent Events.
+     *
+     * Events: `start`, `status` (thinking), `tool` (a data lookup running /
+     * done), `delta` (answer text), then `done` (final message, token usage)
+     * or `error`.
+     */
+    public static postMessage<ThrowOnError extends boolean = true>(options: Options<coachPostMessageData, ThrowOnError, unknown>) {
+        return (options.client ?? client).sse.post<coachPostMessageResponses, coachPostMessageErrors, ThrowOnError>({
+            responseType: 'text',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/coach/threads/{id}/messages',
             ...options,
             headers: {
                 'Content-Type': 'application/json',

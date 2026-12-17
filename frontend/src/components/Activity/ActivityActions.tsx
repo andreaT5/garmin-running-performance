@@ -222,8 +222,15 @@ export function DownloadActivity({ activity }: { activity: ActivityDetail }) {
       const url = URL.createObjectURL(res.data as unknown as Blob)
       const a = document.createElement("a")
       a.href = url
+      // The server sets the right name and extension (.tcx or .fit)
       a.download =
-        activity.source_filename?.replace(/\.gz$/, "") || `${activity.id}.tcx`
+        filenameFromDisposition(
+          (res as { headers?: Record<string, string> }).headers?.[
+            "content-disposition"
+          ],
+        ) ||
+        activity.source_filename?.replace(/\.gz$/, "") ||
+        `${activity.id}.tcx`
       a.click()
       URL.revokeObjectURL(url)
     } catch (e) {
@@ -234,9 +241,13 @@ export function DownloadActivity({ activity }: { activity: ActivityDetail }) {
   }
   return (
     <Button variant="outline" size="sm" onClick={download} disabled={busy}>
-      <Download className="size-3.5" /> TCX
+      <Download className="size-3.5" /> Original file
     </Button>
   )
+}
+
+function filenameFromDisposition(header: string | null | undefined) {
+  return header?.match(/filename="([^"]+)"/)?.[1] ?? null
 }
 
 export function DeleteActivity({ activity }: { activity: ActivityDetail }) {

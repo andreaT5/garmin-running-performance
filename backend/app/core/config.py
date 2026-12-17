@@ -61,6 +61,20 @@ class Settings(BaseSettings):
     def emails_enabled(self) -> bool:
         return bool(self.SMTP_HOST and self.EMAILS_FROM_EMAIL)
 
+    # Optional AI coach (Claude). Disabled unless an API key is configured.
+    ANTHROPIC_API_KEY: str | None = None
+    COACH_MODEL: str = "claude-opus-5-5"
+    # Effort is Claude's thinking budget knob: low | medium | high | xhigh | max
+    COACH_EFFORT: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    COACH_MAX_TOKENS: int = 32000
+    # Per-user cost guard: user messages per rolling 24 h.
+    COACH_DAILY_MESSAGES: int = 40
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def coach_enabled(self) -> bool:
+        return bool(self.ANTHROPIC_API_KEY)
+
     EMAIL_TEST_USER: EmailStr = "test@example.com"
     FIRST_SUPERUSER: EmailStr
     FIRST_SUPERUSER_PASSWORD: str

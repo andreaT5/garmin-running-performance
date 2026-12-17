@@ -162,11 +162,11 @@ def _parse_activity(activity: Element) -> ParsedActivity | None:
         return None
     if parsed.start_time == datetime.min:
         parsed.start_time = parsed.laps[0].start_time if parsed.laps else parsed.time[0]
-    _normalise_order(parsed)
+    normalise_order(parsed)
     return parsed
 
 
-def _normalise_order(parsed: ParsedActivity) -> None:
+def normalise_order(parsed: ParsedActivity) -> None:
     """Sort trackpoints by time and drop duplicated timestamps.
 
     Lap point ranges are remapped onto the cleaned index space.

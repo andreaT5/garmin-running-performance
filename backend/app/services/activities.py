@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 from sqlmodel import Session, col, select
 
+from app.analytics.fit import FitParseError, FitSkipped, looks_like_fit, parse_fit
 from app.analytics.insights import Baseline, PersonalRecord, activity_insights
 from app.analytics.metrics import (
     BEST_EFFORT_DISTANCES,
@@ -75,8 +76,11 @@ def _read_limited(stream: io.BufferedIOBase | Any, limit: int) -> bytes:
     return bytes(data)
 
 
+ACTIVITY_SUFFIXES = (".tcx", ".tcx.gz", ".fit", ".fit.gz")
+
+
 def extract_payloads(filename: str, data: bytes) -> list[tuple[str, bytes]]:
-    """Return ``(name, tcx_bytes)`` pairs from a .tcx, .tcx.gz or .zip upload."""
+    """Return ``(name, bytes)`` pairs from a TCX/FIT file, its .gz, or a .zip."""
     if len(data) > MAX_UPLOAD_BYTES:
         raise UploadError("File exceeds the 50 MB upload limit")
     if data[:4] == b"PK\x03\x04":
@@ -88,7 +92,7 @@ def extract_payloads(filename: str, data: bytes) -> list[tuple[str, bytes]]:
                     i
                     for i in zf.infolist()
                     if not i.is_dir()
-                    and i.filename.lower().endswith((".tcx", ".tcx.gz"))
+                    and i.filename.lower().endswith(ACTIVITY_SUFFIXES)
                     and not i.filename.split("/")[-1].startswith(".")
                 ]
                 if len(entries) > MAX_ARCHIVE_ENTRIES:
@@ -106,10 +110,18 @@ def extract_payloads(filename: str, data: bytes) -> list[tuple[str, bytes]]:
                             MAX_DECOMPRESSED_BYTES,
                         )
                     out.append((name, raw))
+                is_garmin_export = not out and any(
+                    n.startswith("DI_CONNECT/") for n in zf.namelist()
+                )
         except zipfile.BadZipFile as exc:
             raise UploadError("Invalid zip archive") from exc
+        if is_garmin_export:
+            raise UploadError(
+                "This is a full Garmin account export: import it from the web app,"
+                " which extracts the running activities in your browser"
+            )
         if not out:
-            raise UploadError("The archive does not contain any .tcx file")
+            raise UploadError("The archive does not contain any .tcx or .fit file")
         return out
     if data[:2] == b"\x1f\x8b":
         try:
@@ -284,11 +296,18 @@ def ingest_upload(
     results: list[UploadResult] = []
     resolved = resolve_thresholds(session, scope)
     for name, payload in payloads:
-        results.extend(_ingest_tcx(session, scope, name, payload, resolved.thresholds))
+        results.extend(_ingest_file(session, scope, name, payload, resolved.thresholds))
     return results
 
 
-def _ingest_tcx(
+def parse_activity_file(payload: bytes) -> list[ParsedActivity]:
+    """Dispatch on content (not extension): FIT has a binary signature."""
+    if looks_like_fit(payload):
+        return parse_fit(payload)
+    return parse_tcx(payload)
+
+
+def _ingest_file(
     session: Session, scope: TenantScope, name: str, payload: bytes, th: Thresholds
 ) -> list[UploadResult]:
     digest = hashlib.sha256(payload).hexdigest()
@@ -305,8 +324,10 @@ def _ingest_tcx(
             )
         ]
     try:
-        parsed_list = parse_tcx(payload)
-    except TcxParseError as exc:
+        parsed_list = parse_activity_file(payload)
+    except FitSkipped as exc:
+        return [UploadResult(filename=name, status="skipped", message=str(exc))]
+    except (TcxParseError, FitParseError) as exc:
         return [UploadResult(filename=name, status="error", message=str(exc))]
 
     results: list[UploadResult] = []

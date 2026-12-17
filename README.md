@@ -4,7 +4,7 @@
 [![Test Backend](../../actions/workflows/test-backend.yml/badge.svg)](../../actions/workflows/test-backend.yml)
 [![Playwright](../../actions/workflows/playwright.yml/badge.svg)](../../actions/workflows/playwright.yml)
 
-A training-analysis platform for runners. Upload Garmin **TCX** files and dig into every session like race-car telemetry: stacked channels on a shared axis, a synced crosshair across charts and map, drag-to-zoom sector analysis, run-vs-run overlays, long-term trends, fitness/fatigue modelling, personal records, race predictions, coaching insights and goals.
+A training-analysis platform for runners. Upload Garmin **TCX** or **FIT** files, or your **whole Garmin account export**, and dig into every session like race-car telemetry: stacked channels on a shared axis, a synced crosshair across charts and map, drag-to-zoom sector analysis, run-vs-run overlays, long-term trends, fitness/fatigue modelling, personal records, race predictions, coaching insights and goals. An optional **AI coach** (Claude) reads your data and builds on those insights.
 
 Multi-user and multi-tenant: every domain row carries a `tenant_id` and every query is scoped to it.
 
@@ -86,6 +86,16 @@ The two runs are aligned on distance:
 - HR zones based on % of max HR, heart-rate reserve or LTHR.
 - Saving the profile recalculates zones, load, workout types and insights for the whole history. An upload that moves the estimated thresholds triggers the same recalculation once, at the end of the batch.
 
+### AI coach (optional)
+
+- A chat page and a **debrief** on every run, powered by Claude (`claude-opus-5-5` by default). It is off unless the server has an `ANTHROPIC_API_KEY`; the rest of the app does not depend on it.
+- The coach answers from your data, not from generic advice: it calls read-only tools for the current fitness/fatigue/form and zones, the list of runs, one run's laps, splits and zones, weekly/monthly trends, the PMC history, records and race predictions, and goals. The UI shows which data it looked at.
+- It builds on the rule-based insights below (confirming, prioritising and turning them into concrete sessions with paces and HR ranges from your own zones), answers in the language you write in, and stays within safety limits: no training through pain, no extreme dieting advice.
+- Tools run inside the athlete's tenant scope, so the model can only read that athlete's data. GPS tracks are never sent, only summaries.
+- Answers stream live (Server-Sent Events). Conversations are stored per user and tenant.
+- **Cost controls**: a per-user daily message limit (`COACH_DAILY_MESSAGES`, default 40), an effort setting (`COACH_EFFORT`, default `medium`), prompt caching of the stable prefix, and a cap of 8 tool rounds per answer.
+- **Robustness**: requests opt into Anthropic's server-side refusal fallback (`fallbacks: "default"`), so a false-positive safety decline is retried on a fallback model. Failed or declined turns are shown to the user but left out of the model's context. The history is append-only, which keeps the cache warm and the model's earlier reasoning valid.
+
 ## Metrics
 
 | Metric | How it is computed |
@@ -102,12 +112,14 @@ The two runs are aligned on distance:
 
 ## Uploading data
 
-- Formats: `.tcx`, `.tcx.gz`, or a `.zip` of TCX files, such as a bulk export. Each file can be up to 50 MB.
+- **Files**: `.tcx` or `.fit`, optionally gzipped (`.gz`), or a `.zip` of them, up to 50 MB each. FIT files are decoded with Garmin's official FIT SDK and go through the same analytics as TCX.
+- **Whole history**: drop the ZIP of your Garmin account export (Garmin account → *Data Management* → *Export Your Data*). Exports hold every file your account ever synced, including sleep, HRV, ECG and wellness data, so the browser opens the archive itself and reads each FIT header locally. Only **running** activities are uploaded; health data and other sports never leave your device, and the account e-mail is stripped from file names. An export with ~15,000 files is triaged in a few seconds, and memory stays flat because the archive is read lazily.
+- Only runs are imported. Other sports and non-activity files are reported as *skipped*.
 - The browser gzips files before upload and sends them three at a time.
-- Duplicates are detected from the file content hash.
+- Duplicates are detected from the file hash and the start time, so the same run as TCX and as FIT is imported once.
 - GPS, heart rate, cadence, power and laps are read when present. Runs without GPS (treadmill) still work.
 
-TCX files contain your GPS tracks. They stay in your own database and are never sent to third parties. The only outside requests are for map tiles.
+Activity files contain your GPS tracks. They stay in your own database and are never sent to third parties: the only outside requests are for map tiles, plus summaries without GPS sent to Anthropic, only if you use the optional AI coach.
 
 ## Stack
 
@@ -116,20 +128,22 @@ Built on the [Full Stack FastAPI Template](https://github.com/fastapi/full-stack
 - **Backend**:
   - FastAPI, SQLModel, PostgreSQL and Alembic
   - analytics in NumPy as pure functions under `backend/app/analytics`, called by services in `backend/app/services`
-  - TCX parsing with `defusedxml`
+  - TCX parsing with `defusedxml`; FIT parsing with Garmin's `garmin-fit-sdk`
+  - the optional AI coach on the Anthropic Python SDK (`backend/app/coach`): a streaming agentic loop with tenant-scoped tools
   - JWT auth
 - **Frontend**:
   - React, TypeScript, Vite, TanStack Router/Query, Tailwind and shadcn/ui
   - a generated OpenAPI client
   - ECharts for the charts (modular import, one instance per multi-lane view, connected groups for synced tooltips)
   - Leaflet for the map
-- **Tests**: Pytest for analytics, the API and tenant isolation (above 90% coverage); Playwright end-to-end tests that cover upload and telemetry.
+  - zip.js to read Garmin exports in the browser, and a small FIT header reader to keep only runs
+- **Tests**: Pytest for analytics, FIT parsing, the API, the coach loop (with a scripted fake client) and tenant isolation (above 90% coverage). Playwright end-to-end tests cover upload, the Garmin export import, telemetry and the coach UI (with a mocked stream).
 - **Ops**: Docker Compose (Traefik, Postgres, Adminer, Mailpit); GitHub Actions for tests, end-to-end tests and an opt-in deploy.
 
 ### Multi-tenancy
 
 - Each user belongs to a `Tenant`. Signing up creates a personal tenant.
-- Every domain table stores `tenant_id` and `user_id`: activities, streams, laps, goals and athlete profile.
+- Every domain table stores `tenant_id` and `user_id`: activities, streams, laps, goals, athlete profile and coach conversations.
 - API handlers receive a `TenantScope` and build every query through it. A row outside the scope returns **404**, not 403, so IDs from other tenants are not disclosed.
 - Deleting a user cascades to their data and removes the tenant once it is empty.
 
@@ -146,6 +160,19 @@ docker compose watch
 - Adminer: http://localhost:8080. Mailpit: http://localhost:8025
 
 For local development without Docker (FastAPI and the Vite dev server), see [development.md](./development.md).
+
+### AI coach
+
+Set these in `.env` (Docker Compose) or as environment variables / secrets of the deployment, then restart the backend:
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-...        # enables the coach; leave empty to keep it off
+COACH_MODEL=claude-opus-5-5         # optional
+COACH_EFFORT=medium                 # optional: low | medium | high | xhigh | max
+COACH_DAILY_MESSAGES=40             # optional: per-user messages per 24 h
+```
+
+Create a key in the [Claude Console](https://platform.claude.com/). The server keeps the key: it never reaches the browser.
 
 ### Map tiles
 
@@ -173,7 +200,7 @@ cd frontend && bunx playwright test
 - **FastAPI Cloud**: see [deployment.md](./deployment.md). The `Deploy` workflow only runs when the repository variable `DEPLOY_ENABLED` is `true`, so pushing to `main` does nothing until the cloud app and its secrets are configured.
 - **Self-hosted with Docker Compose and Traefik**: see [deployment-docker-compose.md](./deployment-docker-compose.md).
 
-Before any deployment, change `SECRET_KEY`, `POSTGRES_PASSWORD` and `FIRST_SUPERUSER_PASSWORD`.
+Before any deployment, change `SECRET_KEY`, `POSTGRES_PASSWORD` and `FIRST_SUPERUSER_PASSWORD`. To enable the AI coach, add `ANTHROPIC_API_KEY` as a secret of the deployment (see [AI coach](#ai-coach)).
 
 ## License
 

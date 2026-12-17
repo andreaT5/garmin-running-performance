@@ -31,6 +31,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Lets the SPA read the original file name of downloads (TCX/FIT)
+    expose_headers=["Content-Disposition"],
 )
 
 # Telemetry payloads are large and highly compressible

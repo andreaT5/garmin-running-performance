@@ -763,7 +763,7 @@ export type Body_activities_upload_activities = {
     /**
      * Files
      *
-     * .tcx, .tcx.gz or .zip files
+     * .tcx, .fit (optionally .gz) or .zip files
      */
     files: Array<Blob | File>;
 };
@@ -796,6 +796,156 @@ export type Body_login_login_access_token = {
      * Client Secret
      */
     client_secret?: string | null;
+};
+
+/**
+ * CoachMessageIn
+ */
+export type CoachMessageIn = {
+    /**
+     * Content
+     */
+    content: string;
+};
+
+/**
+ * CoachMessagePublic
+ */
+export type CoachMessagePublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Status
+     */
+    status: 'ok' | 'truncated' | 'refused' | 'error';
+    /**
+     * Tools Used
+     */
+    tools_used?: Array<string>;
+    /**
+     * Model
+     */
+    model?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * CoachStatus
+ */
+export type CoachStatus = {
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Model
+     */
+    model?: string | null;
+    /**
+     * Daily Limit
+     */
+    daily_limit: number;
+    /**
+     * Used Today
+     */
+    used_today: number;
+};
+
+/**
+ * CoachThreadCreate
+ */
+export type CoachThreadCreate = {
+    /**
+     * Activity Id
+     */
+    activity_id?: string | null;
+    /**
+     * Title
+     */
+    title?: string | null;
+};
+
+/**
+ * CoachThreadDetail
+ */
+export type CoachThreadDetail = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Activity Id
+     */
+    activity_id: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Messages
+     */
+    messages: Array<CoachMessagePublic>;
+};
+
+/**
+ * CoachThreadPublic
+ */
+export type CoachThreadPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Activity Id
+     */
+    activity_id: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * CoachThreadsPublic
+ */
+export type CoachThreadsPublic = {
+    /**
+     * Data
+     */
+    data: Array<CoachThreadPublic>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -1699,7 +1849,7 @@ export type UploadResult = {
     /**
      * Status
      */
-    status: 'created' | 'duplicate' | 'error';
+    status: 'created' | 'duplicate' | 'skipped' | 'error';
     /**
      * Activity Id
      */
@@ -2926,6 +3076,176 @@ export type goalsUpdateGoalResponses = {
 };
 
 export type goalsUpdateGoalResponse = goalsUpdateGoalResponses[keyof goalsUpdateGoalResponses];
+
+export type coachReadStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/coach/status';
+};
+
+export type coachReadStatusResponses = {
+    /**
+     * Successful Response
+     */
+    200: CoachStatus;
+};
+
+export type coachReadStatusResponse = coachReadStatusResponses[keyof coachReadStatusResponses];
+
+export type coachReadThreadsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Activity Id
+         */
+        activity_id?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/coach/threads';
+};
+
+export type coachReadThreadsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type coachReadThreadsError = coachReadThreadsErrors[keyof coachReadThreadsErrors];
+
+export type coachReadThreadsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CoachThreadsPublic;
+};
+
+export type coachReadThreadsResponse = coachReadThreadsResponses[keyof coachReadThreadsResponses];
+
+export type coachCreateThreadData = {
+    body: CoachThreadCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/coach/threads';
+};
+
+export type coachCreateThreadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type coachCreateThreadError = coachCreateThreadErrors[keyof coachCreateThreadErrors];
+
+export type coachCreateThreadResponses = {
+    /**
+     * Successful Response
+     */
+    200: CoachThreadPublic;
+};
+
+export type coachCreateThreadResponse = coachCreateThreadResponses[keyof coachCreateThreadResponses];
+
+export type coachDeleteThreadData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/coach/threads/{id}';
+};
+
+export type coachDeleteThreadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type coachDeleteThreadError = coachDeleteThreadErrors[keyof coachDeleteThreadErrors];
+
+export type coachDeleteThreadResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type coachDeleteThreadResponse = coachDeleteThreadResponses[keyof coachDeleteThreadResponses];
+
+export type coachReadThreadData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/coach/threads/{id}';
+};
+
+export type coachReadThreadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type coachReadThreadError = coachReadThreadErrors[keyof coachReadThreadErrors];
+
+export type coachReadThreadResponses = {
+    /**
+     * Successful Response
+     */
+    200: CoachThreadDetail;
+};
+
+export type coachReadThreadResponse = coachReadThreadResponses[keyof coachReadThreadResponses];
+
+export type coachPostMessageData = {
+    body: CoachMessageIn;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/coach/threads/{id}/messages';
+};
+
+export type coachPostMessageErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type coachPostMessageError = coachPostMessageErrors[keyof coachPostMessageErrors];
+
+export type coachPostMessageResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

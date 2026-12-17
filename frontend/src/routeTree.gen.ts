@@ -16,6 +16,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
+import { Route as LayoutCoachRouteImport } from './routes/_layout/coach'
 import { Route as LayoutCompareRouteImport } from './routes/_layout/compare'
 import { Route as LayoutGoalsRouteImport } from './routes/_layout/goals'
 import { Route as LayoutRecordsRouteImport } from './routes/_layout/records'
@@ -56,6 +57,11 @@ const LayoutIndexRoute = LayoutIndexRouteImport.update({
 const LayoutAdminRoute = LayoutAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutCoachRoute = LayoutCoachRouteImport.update({
+  id: '/coach',
+  path: '/coach',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutCompareRoute = LayoutCompareRouteImport.update({
@@ -102,6 +108,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
+  '/coach': typeof LayoutCoachRoute
   '/compare': typeof LayoutCompareRoute
   '/goals': typeof LayoutGoalsRoute
   '/records': typeof LayoutRecordsRoute
@@ -116,6 +123,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
+  '/coach': typeof LayoutCoachRoute
   '/compare': typeof LayoutCompareRoute
   '/goals': typeof LayoutGoalsRoute
   '/records': typeof LayoutRecordsRoute
@@ -133,6 +141,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/_layout/admin': typeof LayoutAdminRoute
+  '/_layout/coach': typeof LayoutCoachRoute
   '/_layout/compare': typeof LayoutCompareRoute
   '/_layout/goals': typeof LayoutGoalsRoute
   '/_layout/records': typeof LayoutRecordsRoute
@@ -151,6 +160,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/admin'
+    | '/coach'
     | '/compare'
     | '/goals'
     | '/records'
@@ -165,6 +175,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/admin'
+    | '/coach'
     | '/compare'
     | '/goals'
     | '/records'
@@ -181,6 +192,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/_layout/admin'
+    | '/_layout/coach'
     | '/_layout/compare'
     | '/_layout/goals'
     | '/_layout/records'
@@ -250,6 +262,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAdminRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/coach': {
+      id: '/_layout/coach'
+      path: '/coach'
+      fullPath: '/coach'
+      preLoaderRoute: typeof LayoutCoachRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/compare': {
       id: '/_layout/compare'
       path: '/compare'
@@ -304,6 +323,7 @@ declare module '@tanstack/react-router' {
 
 interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
+  LayoutCoachRoute: typeof LayoutCoachRoute
   LayoutCompareRoute: typeof LayoutCompareRoute
   LayoutGoalsRoute: typeof LayoutGoalsRoute
   LayoutRecordsRoute: typeof LayoutRecordsRoute
@@ -316,6 +336,7 @@ interface LayoutRouteChildren {
 
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
+  LayoutCoachRoute: LayoutCoachRoute,
   LayoutCompareRoute: LayoutCompareRoute,
   LayoutGoalsRoute: LayoutGoalsRoute,
   LayoutRecordsRoute: LayoutRecordsRoute,

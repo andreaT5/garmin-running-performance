@@ -4,8 +4,11 @@ import {
   CheckCircle2,
   CircleDashed,
   Copy,
+  FileArchive,
   FileUp,
   Loader2,
+  MinusCircle,
+  ShieldCheck,
   Upload,
 } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
@@ -22,6 +25,12 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { useInvalidateAll } from "@/hooks/queries"
+import {
+  type ExportProgress,
+  type ExportScan,
+  extractRuns,
+  isGarminExport,
+} from "@/lib/garmin-export"
 import { cn } from "@/lib/utils"
 
 type Status = "queued" | "uploading" | "done" | "failed"
@@ -34,18 +43,28 @@ interface Job {
   error?: string
 }
 
-const ACCEPT = [".tcx", ".gz", ".zip"]
+interface ExportJob {
+  name: string
+  progress: ExportProgress | null
+  result?: ExportScan
+  error?: string
+}
+
+const ACCEPT = [".tcx", ".fit", ".gz", ".zip"]
+const SUFFIXES = [".tcx", ".tcx.gz", ".fit", ".fit.gz", ".zip"]
 const CONCURRENCY = 3
+const fmt = new Intl.NumberFormat()
 
 function accepted(file: File) {
   const n = file.name.toLowerCase()
-  return n.endsWith(".tcx") || n.endsWith(".tcx.gz") || n.endsWith(".zip")
+  return SUFFIXES.some((s) => n.endsWith(s))
 }
 
-/** Gzip plain TCX files in the browser (3–10× smaller uploads). */
+/** Gzip plain TCX/FIT files in the browser (2–10× smaller uploads). */
 async function maybeCompress(file: File): Promise<File> {
+  const n = file.name.toLowerCase()
   if (
-    !file.name.toLowerCase().endsWith(".tcx") ||
+    !(n.endsWith(".tcx") || n.endsWith(".fit")) ||
     typeof CompressionStream === "undefined"
   )
     return file
@@ -74,7 +93,10 @@ export function UploadDialog({ trigger }: { trigger?: React.ReactNode }) {
     "idle",
   )
   const [recomputeError, setRecomputeError] = useState(false)
-  const running = phase !== "idle"
+  const [exportJob, setExportJob] = useState<ExportJob | null>(null)
+  const scanning = !!exportJob && !exportJob.result && !exportJob.error
+  const running = phase !== "idle" || scanning
+  const abortScan = useRef<AbortController | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const nextId = useRef(0)
   // Files dropped while a batch is running start another batch: only the
@@ -131,8 +153,7 @@ export function UploadDialog({ trigger }: { trigger?: React.ReactNode }) {
     [invalidate, update],
   )
 
-  const addFiles = (list: FileList | File[]) => {
-    const files = Array.from(list).filter(accepted)
+  const enqueue = (files: File[]) => {
     if (!files.length) return
     const newJobs = files.map<Job>((file) => ({
       id: nextId.current++,
@@ -144,9 +165,42 @@ export function UploadDialog({ trigger }: { trigger?: React.ReactNode }) {
     void run(newJobs)
   }
 
+  const importExport = async (file: File) => {
+    const controller = new AbortController()
+    abortScan.current = controller
+    setExportJob({ name: file.name, progress: null })
+    try {
+      const result = await extractRuns(
+        file,
+        (progress) => setExportJob((j) => j && { ...j, progress }),
+        controller.signal,
+      )
+      setExportJob((j) => j && { ...j, result })
+      enqueue(result.files)
+    } catch (e) {
+      const aborted = (e as Error)?.name === "AbortError"
+      setExportJob((j) =>
+        aborted ? null : j && { ...j, error: "Could not read this export ZIP" },
+      )
+    } finally {
+      abortScan.current = null
+    }
+  }
+
+  const addFiles = async (list: FileList | File[]) => {
+    const files = Array.from(list).filter(accepted)
+    const plain: File[] = []
+    for (const file of files) {
+      if (!scanning && (await isGarminExport(file))) void importExport(file)
+      else plain.push(file)
+    }
+    enqueue(plain)
+  }
+
   const all = jobs.flatMap((j) => j.results)
   const created = all.filter((r) => r.status === "created").length
   const dupes = all.filter((r) => r.status === "duplicate").length
+  const skipped = all.filter((r) => r.status === "skipped").length
   const errors =
     all.filter((r) => r.status === "error").length +
     jobs.filter((j) => j.status === "failed").length
@@ -163,13 +217,14 @@ export function UploadDialog({ trigger }: { trigger?: React.ReactNode }) {
         if (!o) {
           setJobs([])
           setRecomputeError(false)
+          setExportJob(null)
         }
       }}
     >
       <DialogTrigger asChild>
         {trigger ?? (
           <Button>
-            <Upload className="size-4" /> Upload TCX
+            <Upload className="size-4" /> Upload runs
           </Button>
         )}
       </DialogTrigger>
@@ -177,8 +232,12 @@ export function UploadDialog({ trigger }: { trigger?: React.ReactNode }) {
         <DialogHeader>
           <DialogTitle>Upload activities</DialogTitle>
           <DialogDescription>
-            Garmin TCX files (also <code>.tcx.gz</code> or a <code>.zip</code>{" "}
-            export). Duplicates are detected automatically.
+            Garmin <code>.tcx</code> or <code>.fit</code> files (also gzipped or
+            in a <code>.zip</code>), or your{" "}
+            <strong className="font-medium text-foreground">
+              full Garmin account export
+            </strong>
+            . Only runs are imported; duplicates are detected automatically.
           </DialogDescription>
         </DialogHeader>
 
@@ -193,7 +252,7 @@ export function UploadDialog({ trigger }: { trigger?: React.ReactNode }) {
           onDrop={(e) => {
             e.preventDefault()
             setDragging(false)
-            addFiles(e.dataTransfer.files)
+            void addFiles(e.dataTransfer.files)
           }}
           className={cn(
             "flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors",
@@ -205,9 +264,18 @@ export function UploadDialog({ trigger }: { trigger?: React.ReactNode }) {
             Drop files here or click to browse
           </span>
           <span className="text-xs text-muted-foreground">
-            Up to 50 MB per file · multiple files supported
+            Up to 50 MB per file · Garmin export ZIPs of any size
           </span>
         </button>
+        <p className="-mt-1 flex items-start gap-2 text-xs text-muted-foreground">
+          <ShieldCheck className="mt-px size-3.5 shrink-0" />
+          <span>
+            Garmin export: in your Garmin account open Data Management → Export
+            Your Data, then drop the ZIP you receive here. Runs are extracted in
+            your browser: sleep, health and wellness files never leave this
+            device.
+          </span>
+        </p>
         <input
           ref={inputRef}
           type="file"
@@ -216,10 +284,17 @@ export function UploadDialog({ trigger }: { trigger?: React.ReactNode }) {
           className="hidden"
           data-testid="upload-input"
           onChange={(e) => {
-            if (e.target.files) addFiles(e.target.files)
+            if (e.target.files) void addFiles(Array.from(e.target.files))
             e.target.value = ""
           }}
         />
+
+        {exportJob && (
+          <ExportPanel
+            job={exportJob}
+            onCancel={() => abortScan.current?.abort()}
+          />
+        )}
 
         {jobs.length > 0 && (
           <div className="flex flex-col gap-2">
@@ -228,7 +303,8 @@ export function UploadDialog({ trigger }: { trigger?: React.ReactNode }) {
                 {done}/{jobs.length} files processed
               </span>
               <span className="tabular-nums">
-                {created} new · {dupes} duplicates · {errors} errors
+                {created} new · {dupes} duplicates
+                {skipped > 0 && ` · ${skipped} skipped`} · {errors} errors
               </span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-muted">
@@ -271,11 +347,13 @@ export function UploadDialog({ trigger }: { trigger?: React.ReactNode }) {
             disabled={running}
             onClick={() => setOpen(false)}
           >
-            {phase === "uploading"
-              ? "Uploading…"
-              : phase === "recalculating"
-                ? "Recalculating…"
-                : "Close"}
+            {scanning
+              ? "Reading export…"
+              : phase === "uploading"
+                ? "Uploading…"
+                : phase === "recalculating"
+                  ? "Recalculating…"
+                  : "Close"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -317,6 +395,9 @@ function JobRow({ job, onNavigate }: { job: Job; onNavigate: () => void }) {
           {r.status === "duplicate" && (
             <Copy className="size-3.5 text-muted-foreground" />
           )}
+          {r.status === "skipped" && (
+            <MinusCircle className="size-3.5 text-muted-foreground" />
+          )}
           {r.status === "error" && (
             <AlertOctagon className="size-3.5 text-[#dc3c3d]" />
           )}
@@ -337,5 +418,71 @@ function JobRow({ job, onNavigate }: { job: Job; onNavigate: () => void }) {
         </div>
       ))}
     </li>
+  )
+}
+
+function ExportPanel({
+  job,
+  onCancel,
+}: {
+  job: ExportJob
+  onCancel: () => void
+}) {
+  const p = job.progress
+  const pct = p?.total ? (p.scanned / p.total) * 100 : 0
+  const r = job.result
+  return (
+    <div
+      className="flex flex-col gap-2 rounded-lg border bg-muted/30 px-3 py-2.5 text-sm"
+      data-testid="garmin-export"
+    >
+      <div className="flex items-center gap-2">
+        <FileArchive className="size-4 shrink-0 text-muted-foreground" />
+        <span className="truncate font-medium">Garmin export</span>
+        {!r && !job.error && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto h-6 px-2 text-xs"
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+        )}
+      </div>
+      {job.error ? (
+        <p className="text-xs text-destructive" role="alert">
+          {job.error}
+        </p>
+      ) : r ? (
+        <p className="text-xs text-muted-foreground" role="status">
+          <span className="font-medium text-foreground">
+            {fmt.format(r.files.length)} runs found
+          </span>{" "}
+          among {fmt.format(r.total)} files · {fmt.format(r.otherActivities)}{" "}
+          other-sport activities and {fmt.format(r.nonActivities)}{" "}
+          health/wellness files stayed on this device
+          {r.unreadable > 0 && ` · ${fmt.format(r.unreadable)} unreadable`}
+        </p>
+      ) : (
+        <>
+          <p
+            className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums"
+            role="status"
+          >
+            <Loader2 className="size-3.5 animate-spin" />
+            {p
+              ? `Scanning ${fmt.format(p.scanned)} / ${fmt.format(p.total)} files · ${fmt.format(p.runs)} runs found`
+              : "Opening the archive…"}
+          </p>
+          <div className="h-1 overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full bg-primary/70 transition-all"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        </>
+      )}
+    </div>
   )
 }

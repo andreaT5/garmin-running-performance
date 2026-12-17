@@ -431,9 +431,9 @@ function Onboarding({ name }: { name?: string | null }) {
           Welcome{name ? `, ${name}` : ""}
         </h1>
         <p className="text-muted-foreground">
-          Upload your Garmin runs (TCX) to unlock F1-style telemetry, fitness &
-          form tracking, personal records, race predictions and coaching
-          insights.
+          Upload your Garmin runs (TCX, FIT or your whole Garmin export) to
+          unlock F1-style telemetry, fitness & form tracking, personal records,
+          race predictions and coaching insights.
         </p>
       </div>
       <UploadDialog
@@ -447,7 +447,8 @@ function Onboarding({ name }: { name?: string | null }) {
         <li className="rounded-lg border p-3">
           <p className="font-semibold">1 · Export</p>
           <p className="text-muted-foreground">
-            Garmin Connect → activity → ⚙ → Export to TCX (or bulk export zip).
+            Your whole history: Garmin account → Data Management → Export Your
+            Data. Or single runs: activity → ⚙ → Export.
           </p>
         </li>
         <li className="rounded-lg border p-3">

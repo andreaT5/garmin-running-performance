@@ -449,8 +449,8 @@ function EmptyState({ filtered }: { filtered: boolean }) {
           <div>
             <p className="font-semibold">No runs yet</p>
             <p className="text-sm text-muted-foreground">
-              Export your activities from Garmin Connect as TCX and drop them
-              here.
+              Drop TCX/FIT files from Garmin Connect, or your full Garmin
+              account export.
             </p>
           </div>
           <UploadDialog />

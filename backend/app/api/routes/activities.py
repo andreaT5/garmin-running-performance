@@ -7,6 +7,7 @@ from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from sqlmodel import col, func, select
 
+from app.analytics.fit import looks_like_fit
 from app.analytics.zones import thresholds_differ
 from app.api.deps import ScopeDep, SessionDep, TimezoneDep
 from app.models import (
@@ -100,9 +101,14 @@ def read_activities(
 def upload_activities(
     session: SessionDep,
     scope: ScopeDep,
-    files: Annotated[list[UploadFile], File(description=".tcx, .tcx.gz or .zip files")],
+    files: Annotated[
+        list[UploadFile], File(description=".tcx, .fit (optionally .gz) or .zip files")
+    ],
 ) -> Any:
-    """Upload one or more Garmin TCX files (also gzip or zip archives).
+    """Upload Garmin TCX or FIT files (also gzip or zip archives).
+
+    Only running activities are imported: other sports and non-activity FIT
+    files (monitoring, sleep, settings) are reported as `skipped`.
 
     Runs are analysed with the thresholds in effect before the upload. When the
     batch moves the estimated thresholds, `thresholds_changed` is set and the
@@ -112,7 +118,7 @@ def upload_activities(
     results = []
     for upload in files:
         data = upload.file.read(service.MAX_UPLOAD_BYTES + 1)
-        name = (upload.filename or "activity.tcx").split("/")[-1].split("\\")[-1]
+        name = (upload.filename or "activity").split("/")[-1].split("\\")[-1]
         results.extend(service.ingest_upload(session, scope, name, data))
     changed = False
     if any(r.status == "created" for r in results):
@@ -147,25 +153,36 @@ def read_activity_streams(session: SessionDep, scope: ScopeDep, id: uuid.UUID) -
 @router.get(
     "/{id}/file",
     response_class=Response,
-    responses={200: {"content": {"application/vnd.garmin.tcx+xml": {}}}},
+    responses={
+        200: {
+            "content": {
+                "application/vnd.garmin.tcx+xml": {},
+                "application/vnd.ant.fit": {},
+            }
+        }
+    },
 )
 def download_activity_file(
     session: SessionDep, scope: ScopeDep, id: uuid.UUID
 ) -> Response:
-    """Download the original TCX file."""
+    """Download the original uploaded file (TCX or FIT)."""
     activity = _get_activity(session, scope, id)
     stored = session.get(ActivityFile, activity.id)
     if stored is None or stored.tenant_id != scope.tenant_id:
         raise HTTPException(status_code=404, detail="Original file not available")
-    filename = (
-        stored.filename
-        if stored.filename.lower().endswith(".tcx")
-        else f"{stored.filename}.tcx"
+    content = gzip.decompress(stored.content_gzip)
+    is_fit = looks_like_fit(content)
+    ext = ".fit" if is_fit else ".tcx"
+    base = stored.filename.removesuffix(".gz")
+    filename = base if base.lower().endswith(ext) else f"{base}{ext}"
+    safe = (
+        "".join(c for c in filename if c.isalnum() or c in "._- ") or f"activity{ext}"
     )
-    safe = "".join(c for c in filename if c.isalnum() or c in "._- ") or "activity.tcx"
     return Response(
-        content=gzip.decompress(stored.content_gzip),
-        media_type="application/vnd.garmin.tcx+xml",
+        content=content,
+        media_type="application/vnd.ant.fit"
+        if is_fit
+        else "application/vnd.garmin.tcx+xml",
         headers={"Content-Disposition": f'attachment; filename="{safe}"'},
     )
 

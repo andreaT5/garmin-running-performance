@@ -26,6 +26,8 @@ To enable emails, add these optional environment variables with values from your
 
 To enable Sentry, configure `SENTRY_DSN`.
 
+To tune the optional AI coach, set `COACH_MODEL`, `COACH_EFFORT` or `COACH_DAILY_MESSAGES` (see the README).
+
 ### Secrets
 
 Add these required values and mark them as secrets:
@@ -35,6 +37,8 @@ Add these required values and mark them as secrets:
 * `DATABASE_URL`: The PostgreSQL connection URL, configured automatically when using a database integration.
 
 To enable emails with an authenticated provider, add `SMTP_PASSWORD` as a secret.
+
+To enable the optional AI coach, add `ANTHROPIC_API_KEY` as a secret.
 
 You can generate secure values for `SECRET_KEY` and `FIRST_SUPERUSER_PASSWORD` with:
 

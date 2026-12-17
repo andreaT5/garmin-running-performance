@@ -2,6 +2,7 @@ import {
   Activity,
   GitCompareArrows,
   Home,
+  Sparkles,
   Target,
   TrendingUp,
   Trophy,
@@ -27,6 +28,7 @@ const baseItems: Item[] = [
   { icon: Trophy, title: "Records", path: "/records" },
   { icon: Target, title: "Goals", path: "/goals" },
   { icon: GitCompareArrows, title: "Compare", path: "/compare" },
+  { icon: Sparkles, title: "Coach", path: "/coach" },
 ]
 
 export function AppSidebar() {

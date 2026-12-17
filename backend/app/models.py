@@ -483,7 +483,9 @@ class ActivityStreams(SQLModel):
     moving: list[bool]
 
 
-UploadStatus = Literal["created", "duplicate", "error"]
+# "skipped": a valid file with nothing to import (e.g. a cycling FIT, a
+# wellness file from a Garmin export).
+UploadStatus = Literal["created", "duplicate", "skipped", "error"]
 
 
 class UploadResult(SQLModel):
@@ -755,6 +757,120 @@ class ActivityPoint(SQLModel):
 
 class ActivityPoints(SQLModel):
     data: list[ActivityPoint]
+
+
+# ---------------------------------------------------------------------------
+# AI coach
+# ---------------------------------------------------------------------------
+
+CoachMessageStatus = Literal["ok", "truncated", "refused", "error"]
+
+
+class CoachThread(SQLModel, table=True):
+    __tablename__ = "coach_thread"
+    __table_args__ = (Index("ix_coach_thread_owner_updated", "user_id", "updated_at"),)
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenant.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    user_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE"
+    )
+    # Debrief threads are anchored to a run; kept if the run is deleted.
+    activity_id: uuid.UUID | None = Field(
+        default=None, foreign_key="activity.id", ondelete="SET NULL"
+    )
+    title: str = Field(max_length=200)
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+    updated_at: datetime = Field(default_factory=get_datetime_utc)
+    # Set while a reply is streaming: one turn at a time per thread.
+    busy_since: datetime | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+
+
+class CoachMessage(SQLModel, table=True):
+    """One Messages-API turn of a coach thread.
+
+    ``api_content`` holds the exact content blocks sent to / received from
+    the model (thinking signatures, tool calls and results included) and is
+    replayed verbatim, so the history stays append-only. Rows with
+    ``api_content = None`` are display-only (failed or refused turns).
+    """
+
+    __tablename__ = "coach_message"
+    __table_args__ = (Index("ix_coach_message_thread_seq", "thread_id", "seq"),)
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    thread_id: uuid.UUID = Field(
+        foreign_key="coach_thread.id", nullable=False, ondelete="CASCADE"
+    )
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenant.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    user_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    seq: int
+    role: str = Field(max_length=16)  # "user" | "assistant"
+    visible: bool = False
+    text: str | None = None
+    # none_as_null: Python None must be SQL NULL (not JSON 'null') so that
+    # "api_content IS NULL" selects the display-only rows.
+    tools_used: list[str] | None = Field(
+        default=None, sa_column=Column(JSONB(none_as_null=True))
+    )
+    api_content: list[dict[str, Any]] | None = Field(
+        default=None, sa_column=Column(JSONB(none_as_null=True))
+    )
+    status: str = Field(default="ok", max_length=16)
+    model: str | None = Field(default=None, max_length=64)
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+
+
+class CoachThreadCreate(SQLModel):
+    activity_id: uuid.UUID | None = None
+    title: str | None = Field(default=None, max_length=200)
+
+
+class CoachThreadPublic(SQLModel):
+    id: uuid.UUID
+    title: str
+    activity_id: uuid.UUID | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class CoachThreadsPublic(SQLModel):
+    data: list[CoachThreadPublic]
+    count: int
+
+
+class CoachMessagePublic(SQLModel):
+    id: uuid.UUID
+    role: str
+    text: str
+    status: CoachMessageStatus
+    tools_used: list[str] = []
+    model: str | None = None
+    created_at: datetime
+
+
+class CoachThreadDetail(CoachThreadPublic):
+    messages: list[CoachMessagePublic]
+
+
+class CoachMessageIn(SQLModel):
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class CoachStatus(SQLModel):
+    enabled: bool
+    model: str | None = None
+    daily_limit: int
+    used_today: int
 
 
 # ---------------------------------------------------------------------------
