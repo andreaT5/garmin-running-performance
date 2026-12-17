@@ -34,7 +34,7 @@ from app.services import analytics
 from app.services.activities import activity_detail
 from app.services.goals import goals_with_progress
 from app.services.scope import TenantScope
-from app.services.thresholds import resolve_thresholds, zone_bands
+from app.services.thresholds import get_profile, resolve_thresholds, zone_bands
 
 MAX_RESULT_CHARS = 60_000
 
@@ -180,6 +180,27 @@ class FitnessInput(_Input):
 # ---------------------------------------------------------------------------
 
 
+def athlete_profile(
+    session: Session, scope: TenantScope, today: date
+) -> dict[str, Any]:
+    """Body metrics: they shape safe progression (impact load, recovery)."""
+    p = get_profile(session, scope)
+    if p is None:
+        return {}
+    bmi = (
+        round(p.weight_kg / (p.height_cm / 100) ** 2, 1)
+        if p.weight_kg and p.height_cm
+        else None
+    )
+    return {
+        "sex": p.sex,
+        "age": today.year - p.birth_year if p.birth_year else None,
+        "weight_kg": p.weight_kg,
+        "height_cm": p.height_cm,
+        "bmi": bmi,
+    }
+
+
 def athlete_snapshot(ctx: ToolContext, _: NoInput) -> dict[str, Any]:
     ov = Overview.model_validate(analytics.overview(ctx.session, ctx.scope, ctx.tz))
     resolved = resolve_thresholds(ctx.session, ctx.scope)
@@ -200,8 +221,10 @@ def athlete_snapshot(ctx: ToolContext, _: NoInput) -> dict[str, Any]:
         rng = f"{low}-{high}" if low and high else (f"<{high}" if high else f">{low}")
         return f"Z{b['zone']} {b['name']}: {rng}"
 
+    today = datetime.now(ctx.tz).date()
     return {
-        "today": datetime.now(ctx.tz).date().isoformat(),
+        "today": today.isoformat(),
+        "profile": athlete_profile(ctx.session, ctx.scope, today),
         "history_starts": ov.first_activity_date,
         "periods": {
             "this_week": totals(ov.this_week),
@@ -466,6 +489,66 @@ def goals(ctx: ToolContext, _: NoInput) -> dict[str, Any]:
     }
 
 
+def training_plan(ctx: ToolContext, _: NoInput) -> dict[str, Any]:
+    # Imported here: the planner itself builds on these tools.
+    from app.models import TrainingPlan
+    from app.plans.service import plan_detail
+
+    plan = ctx.session.exec(
+        ctx.scope.select(TrainingPlan).where(TrainingPlan.status == "active")
+    ).first()
+    if plan is None:
+        return {"plan": None, "hint": "No active plan: the athlete can create one"}
+    d = plan_detail(ctx.session, ctx.scope, plan, ctx.tz)
+    current = next((w for w in d.weeks if w.is_current), None)
+    shown = [w for w in d.weeks if current and 0 <= w.index - current.index <= 1]
+
+    def workout(w: Any) -> dict[str, Any]:
+        return {
+            "date": f"{w.date} ({w.date:%a})",
+            "type": w.type,
+            "title": w.title,
+            "distance_km": w.distance_km,
+            "duration_min": w.duration_min,
+            "target_pace": w.target_pace,
+            "target_hr": w.target_hr,
+            "status": w.status,
+        }
+
+    return {
+        "title": d.title,
+        "race": {
+            "name": d.race_name,
+            "distance_km": km(d.race_distance_m),
+            "date": d.race_date.isoformat(),
+            "target_time": duration(d.target_time_s),
+            "predicted_time_now": duration(d.predicted_time_s),
+        },
+        "weeks_total": len(d.weeks),
+        "current_week": current.index if current else None,
+        "approach": d.summary,
+        "volume_by_week": [
+            {
+                "week": w.index,
+                "phase": w.phase,
+                "planned_km": w.planned_km,
+                "actual_km": w.actual_km,
+            }
+            for w in d.weeks
+        ],
+        "this_and_next_week": [
+            {
+                "week": w.index,
+                "focus": w.focus,
+                "workouts": [workout(x) for x in w.workouts],
+            }
+            for w in shown
+        ],
+        "compliance_so_far": d.compliance.model_dump(),
+        "pending_proposal": d.proposal.summary if d.proposal else None,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Registry and JSON schemas sent to the model
 # ---------------------------------------------------------------------------
@@ -631,21 +714,38 @@ TOOLS: tuple[Tool, ...] = (
         schema=_EMPTY,
         run=goals,
     ),
+    Tool(
+        name="get_training_plan",
+        label="Checking your training plan",
+        description=(
+            "The athlete's active training plan: race and target, the approach,"
+            " planned vs actual volume per week, this and next week's workouts"
+            " with their status, compliance and any pending weekly-review"
+            " proposal. Call this for questions about the plan, the next"
+            " sessions or how training is going against it."
+        ),
+        input_model=NoInput,
+        schema=_EMPTY,
+        run=training_plan,
+    ),
 )
 
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 
 
 def tool_definitions() -> list[dict[str, Any]]:
-    """Tool params for the Messages API (stable order: part of the cache key)."""
+    """Chat Completions tools (stable order: part of the cached prefix).
+
+    Arguments are validated in :func:`run_tool` before anything runs.
+    """
     return [
         {
-            "name": t.name,
-            "description": t.description,
-            "input_schema": t.schema,
-            # Inputs are tiny, but streaming requests with client tools should
-            # stream them eagerly; inputs are validated below before running.
-            "eager_input_streaming": True,
+            "type": "function",
+            "function": {
+                "name": t.name,
+                "description": t.description,
+                "parameters": t.schema,
+            },
         }
         for t in TOOLS
     ]

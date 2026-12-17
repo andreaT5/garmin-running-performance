@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from sqlmodel import Session, col, func, select
 
+from app.ai.client import create_client, provider_name
 from app.api.deps import ScopeDep, SessionDep, TimezoneDep
 from app.coach import engine as coach
 from app.core.config import settings
@@ -37,19 +38,22 @@ BUSY_TIMEOUT = timedelta(minutes=10)
 
 @lru_cache(maxsize=1)
 def _shared_client() -> Any:
-    return coach.create_client()
+    return create_client()
 
 
-def get_coach_client() -> Any:
-    """The Anthropic client (overridden in tests)."""
-    return _shared_client()
+def get_ai_client() -> Any:
+    """The OpenAI-compatible client of the configured provider (tests override it).
+
+    ``None`` when AI is off, so routes can answer 503 instead of failing here.
+    """
+    return _shared_client() if settings.ai_enabled else None
 
 
-def _require_enabled() -> None:
-    if not settings.coach_enabled:
+def require_ai() -> None:
+    if not settings.ai_enabled:
         raise HTTPException(
             status_code=503,
-            detail="The AI coach is not enabled on this server (no ANTHROPIC_API_KEY)",
+            detail="AI features are not enabled on this server (no AI_API_KEY)",
         )
 
 
@@ -64,8 +68,9 @@ def _get_thread(session: Session, scope: TenantScope, id: uuid.UUID) -> CoachThr
 def read_status(session: SessionDep, scope: ScopeDep) -> Any:
     """Whether the coach is available, and the athlete's usage of the daily quota."""
     return CoachStatus(
-        enabled=settings.coach_enabled,
-        model=settings.COACH_MODEL if settings.coach_enabled else None,
+        enabled=settings.ai_enabled,
+        provider=provider_name() if settings.ai_enabled else None,
+        model=settings.AI_MODEL if settings.ai_enabled else None,
         daily_limit=settings.COACH_DAILY_MESSAGES,
         used_today=coach.messages_today(session, scope.user_id),
     )
@@ -95,7 +100,7 @@ def create_thread(
     session: SessionDep, scope: ScopeDep, thread_in: CoachThreadCreate
 ) -> Any:
     """Start a conversation; with `activity_id` it is a debrief of that run."""
-    _require_enabled()
+    require_ai()
     title = thread_in.title or coach.DEFAULT_TITLE
     if thread_in.activity_id is not None:
         activity = scope.get(session, Activity, thread_in.activity_id)
@@ -156,7 +161,7 @@ def reserve_turn(
     message_in: CoachMessageIn,  # noqa: ARG001
 ) -> CoachThread:
     """Validate and lock the thread before the stream opens (errors stay HTTP)."""
-    _require_enabled()
+    require_ai()
     if coach.messages_today(session, scope.user_id) >= settings.COACH_DAILY_MESSAGES:
         raise HTTPException(
             status_code=429,
@@ -211,7 +216,7 @@ def post_message(
     message_in: CoachMessageIn,
     scope: ScopeDep,
     tz: TimezoneDep,
-    client: Annotated[Any, Depends(get_coach_client)],
+    client: Annotated[Any, Depends(get_ai_client)],
 ) -> Iterator[ServerSentEvent]:
     """Send a message and stream the coach's answer as Server-Sent Events.
 

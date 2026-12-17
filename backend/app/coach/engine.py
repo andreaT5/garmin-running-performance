@@ -1,22 +1,23 @@
-"""Agentic loop of the AI coach (Claude Messages API, streaming, client tools).
+"""Agentic loop of the AI coach (OpenAI-compatible Chat Completions, streaming).
 
-One call to :func:`run_turn` handles one athlete message: it streams Claude's
-answer, runs the data tools Claude asks for (tenant-scoped, read-only), loops
-until Claude stops calling tools, and persists the turn.
+One call to :func:`run_turn` handles one athlete message: it streams the
+model's answer, runs the data tools the model asks for (tenant-scoped,
+read-only), loops until the model stops calling tools, and persists the turn.
 
 Design notes
-* The history sent to the API is append-only: system prompt and tools never
-  change, per-turn facts live in the user turn, and assistant content blocks
-  (thinking signatures included) are stored and replayed verbatim. That keeps
-  the prompt cache warm and Claude's earlier reasoning valid; the
-  ``drop_block`` binding guards older threads after a prompt upgrade.
-* Refusals are retried server-side on a fallback model (``fallbacks``). If the
-  whole chain refuses, or anything fails, the turn is kept for display but
-  excluded from the model's context.
+* The history is append-only: the system prompt and tools never change,
+  per-turn facts (today's date, the run being debriefed) live in the user
+  message, and assistant/tool messages are stored and replayed as sent. That
+  keeps the provider's prefix cache warm.
+* Tool arguments are validated before a tool runs; malformed or truncated
+  calls are answered with an error (or not run at all) instead of guessing.
+* A failed, refused or interrupted turn is kept for display but excluded from
+  the model's context.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from collections.abc import Callable, Iterator
@@ -24,9 +25,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, tzinfo
 from typing import Any
 
-import anthropic
 from sqlmodel import Session, col, func, select
 
+from app.ai.client import STREAM_USAGE, Usage, friendly_error, stream_chat
 from app.coach.prompt import SYSTEM_PROMPT
 from app.coach.tools import TOOLS_BY_NAME, ToolContext, run_tool, tool_definitions
 from app.core.config import settings
@@ -35,26 +36,13 @@ from app.services.scope import TenantScope
 
 logger = logging.getLogger(__name__)
 
-BETAS = ["server-side-fallback-2026-07-01", "thinking-binding-controls-2026-08-01"]
 MAX_TOOL_ROUNDS = 8
-MAX_JSON_RETRIES = 2
 DEFAULT_TITLE = "New conversation"
 REFUSAL_TEXT = (
     "I can't help with that request. Try rephrasing it, or ask me about your"
     " training, races or recovery."
 )
 TRUNCATED_NOTE = "\n\n*(The answer was cut short: ask me to continue.)*"
-
-# Content-block fields the API accepts back; anything else the SDK adds to the
-# parsed response (e.g. helper fields) is dropped before storage/replay.
-_ECHO_FIELDS = {
-    "text": {"type", "text", "citations"},
-    "thinking": {"type", "thinking", "signature"},
-    "redacted_thinking": {"type", "data"},
-    "tool_use": {"type", "id", "name", "input"},
-}
-# Before the last fallback boundary only these may be echoed (fallback rules).
-_KEEP_BEFORE_FALLBACK = {"text", "fallback"}
 
 
 @dataclass
@@ -63,55 +51,9 @@ class CoachEvent:
     data: dict[str, Any] = field(default_factory=dict)
 
 
-@dataclass
-class _Usage:
-    input: int = 0
-    output: int = 0
-    cache_read: int = 0
-
-    def add(self, usage: Any) -> None:
-        if usage is None:
-            return
-        self.input += (getattr(usage, "input_tokens", 0) or 0) + (
-            getattr(usage, "cache_creation_input_tokens", 0) or 0
-        )
-        self.output += getattr(usage, "output_tokens", 0) or 0
-        self.cache_read += getattr(usage, "cache_read_input_tokens", 0) or 0
-
-
-def create_client() -> anthropic.Anthropic:
-    return anthropic.Anthropic(
-        api_key=settings.ANTHROPIC_API_KEY, max_retries=2, timeout=300.0
-    )
-
-
 # ---------------------------------------------------------------------------
 # History
 # ---------------------------------------------------------------------------
-
-
-def _block_param(block: Any) -> dict[str, Any]:
-    data: dict[str, Any] = block.to_dict(mode="json", exclude_none=True)
-    keep = _ECHO_FIELDS.get(data.get("type", ""))
-    return {k: v for k, v in data.items() if k in keep} if keep else data
-
-
-def echo_content(blocks: list[Any]) -> list[dict[str, Any]]:
-    """Assistant content as it must be sent back on the next request.
-
-    After a mid-output fallback, thinking / tool-use blocks produced before
-    the last ``fallback`` block belong to the declined attempt and are
-    omitted; the boundary block itself is kept in place.
-    """
-    params = [_block_param(b) for b in blocks]
-    last_fb = max(
-        (i for i, b in enumerate(params) if b.get("type") == "fallback"), default=-1
-    )
-    return [
-        b
-        for i, b in enumerate(params)
-        if i >= last_fb or b.get("type") in _KEEP_BEFORE_FALLBACK
-    ]
 
 
 def load_history(session: Session, thread_id: uuid.UUID) -> list[dict[str, Any]]:
@@ -123,7 +65,7 @@ def load_history(session: Session, thread_id: uuid.UUID) -> list[dict[str, Any]]
         )
         .order_by(col(CoachMessage.seq))
     ).all()
-    return [{"role": m.role, "content": m.api_content} for m in rows]
+    return [message for m in rows for message in (m.api_content or [])]
 
 
 def context_block(
@@ -161,21 +103,30 @@ def thread_title(text: str) -> str:
     return first if len(first) <= 80 else first[:77].rstrip() + "..."
 
 
+def _tool_event(name: str, state: str) -> CoachEvent:
+    tool = TOOLS_BY_NAME.get(name)
+    return CoachEvent(
+        "tool",
+        {"name": name, "label": tool.label if tool else "Working", "state": state},
+    )
+
+
+def _run_call(ctx: ToolContext, call: dict[str, str]) -> tuple[str, bool]:
+    try:
+        args = json.loads(call["arguments"] or "{}")
+    except json.JSONDecodeError:
+        return (
+            "Error: the arguments were not valid JSON; call the tool again with a"
+            " JSON object matching its schema.",
+            True,
+        )
+    output, is_error = run_tool(ctx, call["name"], args)
+    return (f"Error: {output}" if is_error else output), is_error
+
+
 # ---------------------------------------------------------------------------
 # The turn
 # ---------------------------------------------------------------------------
-
-
-def _friendly_error(exc: Exception) -> str:
-    if isinstance(exc, anthropic.RateLimitError):
-        return "The coach is busy right now. Please try again in a minute."
-    if isinstance(exc, anthropic.AuthenticationError | anthropic.PermissionDeniedError):
-        return "The coach is not configured correctly (API key rejected)."
-    if isinstance(exc, anthropic.APIConnectionError):
-        return "Could not reach the coach service. Check the connection and retry."
-    if isinstance(exc, anthropic.APIStatusError):
-        return f"The coach service returned an error ({exc.status_code}). Please retry."
-    return "Something went wrong while the coach was answering. Please retry."
 
 
 def run_turn(
@@ -211,13 +162,12 @@ def run_turn(
             if thread.activity_id and not history
             else None
         )
-        user_content = [
-            {
-                "type": "text",
-                "text": context_block(datetime.now(tz), tz_name, focus, tz),
-            },
-            {"type": "text", "text": user_text},
-        ]
+        user_message = {
+            "role": "user",
+            "content": context_block(datetime.now(tz), tz_name, focus, tz)
+            + "\n\n"
+            + user_text,
+        }
         seq += 1
         user_row = CoachMessage(
             thread_id=thread_id,
@@ -227,165 +177,129 @@ def run_turn(
             role="user",
             visible=True,
             text=user_text,
-            api_content=user_content,
+            api_content=[user_message],
         )
         session.add(user_row)
         session.add(thread)
         session.commit()
 
-        messages = [*history, {"role": "user", "content": user_content}]
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            *history,
+            user_message,
+        ]
         pending: list[CoachMessage] = []
         texts: list[str] = []
         tools_used: list[str] = []
-        usage = _Usage()
+        usage = Usage()
         status = "ok"
         model_used: str | None = None
         error: str | None = None
         ctx = ToolContext(session=session, scope=scope, tz=tz)
 
+        def add_pending(role: str, api_content: list[dict[str, Any]]) -> None:
+            nonlocal seq
+            seq += 1
+            pending.append(
+                CoachMessage(
+                    thread_id=thread_id,
+                    tenant_id=scope.tenant_id,
+                    user_id=scope.user_id,
+                    seq=seq,
+                    role=role,
+                    api_content=api_content,
+                    model=model_used,
+                )
+            )
+
         try:
             rounds = 0
-            json_retries = 0
             while True:
-                final_round = rounds >= MAX_TOOL_ROUNDS
                 params: dict[str, Any] = {
-                    "model": settings.COACH_MODEL,
-                    "max_tokens": settings.COACH_MAX_TOKENS,
-                    "system": [
-                        {
-                            "type": "text",
-                            "text": SYSTEM_PROMPT,
-                            "cache_control": {"type": "ephemeral"},
-                        }
-                    ],
-                    "tools": tool_definitions(),
+                    "model": settings.AI_MODEL,
                     "messages": messages,
-                    "thinking": {
-                        "type": "adaptive",
-                        "block_binding": {"prefix_mismatch_behavior": "drop_block"},
-                    },
-                    "output_config": {"effort": settings.COACH_EFFORT},
-                    "cache_control": {"type": "ephemeral"},
-                    "metadata": {"user_id": str(scope.user_id)},
-                    "betas": BETAS,
-                    "fallbacks": "default",
+                    "max_tokens": settings.AI_CHAT_MAX_TOKENS,
+                    "temperature": 0.4,
+                    "tools": tool_definitions(),
+                    # Last round: answer with what has been gathered so far
+                    "tool_choice": "none" if rounds >= MAX_TOOL_ROUNDS else "auto",
                 }
-                if final_round:
-                    params["tool_choice"] = {"type": "none"}
+                round_text: list[str] = []
+                result = None
+                for ev in stream_chat(client, params, features=[STREAM_USAGE]):
+                    if ev.kind == "thinking":
+                        yield CoachEvent("status", {"state": "thinking"})
+                    elif ev.kind == "text":
+                        if not round_text and texts:
+                            # Keep answers from successive rounds apart
+                            texts.append("\n\n")
+                            yield CoachEvent("delta", {"text": "\n\n"})
+                        round_text.append(ev.text)
+                        texts.append(ev.text)
+                        yield CoachEvent("delta", {"text": ev.text})
+                    elif ev.kind == "tool":
+                        yield _tool_event(ev.text, "running")
+                    else:
+                        result = ev.completion
+                assert result is not None
+                usage.input += result.usage.input
+                usage.output += result.usage.output
+                usage.cached += result.usage.cached
+                model_used = result.model or settings.AI_MODEL
 
-                round_text_started = False
-                try:
-                    with client.beta.messages.stream(**params) as stream:
-                        for ev in stream:
-                            if ev.type == "content_block_start":
-                                kind = ev.content_block.type
-                                if kind == "tool_use":
-                                    tool = TOOLS_BY_NAME.get(ev.content_block.name)
-                                    yield CoachEvent(
-                                        "tool",
-                                        {
-                                            "name": ev.content_block.name,
-                                            "label": tool.label if tool else "Working",
-                                            "state": "running",
-                                        },
-                                    )
-                                elif kind in ("thinking", "redacted_thinking"):
-                                    yield CoachEvent("status", {"state": "thinking"})
-                                elif kind == "text" and (texts or round_text_started):
-                                    # Separate text blocks that follow each other
-                                    yield CoachEvent("delta", {"text": "\n\n"})
-                                    texts.append("\n\n")
-                            elif ev.type == "text":
-                                round_text_started = True
-                                texts.append(ev.text)
-                                yield CoachEvent("delta", {"text": ev.text})
-                        message = stream.get_final_message()
-                except ValueError:
-                    # Tool-input JSON the SDK could not parse at all: there is
-                    # no tool_use id to answer, so re-issue the round (bounded).
-                    json_retries += 1
-                    if json_retries > MAX_JSON_RETRIES:
-                        raise
-                    continue
-                json_retries = 0
-                usage.add(message.usage)
-                model_used = getattr(message, "model", None) or settings.COACH_MODEL
-
-                if message.stop_reason == "refusal":
+                if result.refused:
                     status = "refused"
                     break
-
-                content = echo_content(list(message.content))
-                tool_uses = [b for b in content if b.get("type") == "tool_use"]
-                truncated = message.stop_reason in (
-                    "max_tokens",
-                    "model_context_window_exceeded",
-                )
-                if truncated and tool_uses:
-                    # A cut-off tool input parses as a partial object: never run it.
-                    content = [b for b in content if b.get("type") != "tool_use"]
-                    tool_uses = []
-                messages.append({"role": "assistant", "content": content})
-                seq += 1
-                pending.append(
-                    CoachMessage(
-                        thread_id=thread_id,
-                        tenant_id=scope.tenant_id,
-                        user_id=scope.user_id,
-                        seq=seq,
-                        role="assistant",
-                        api_content=content,
-                        model=model_used,
-                    )
-                )
-                if truncated:
+                calls = [] if result.truncated else result.tool_calls
+                for call in calls:
+                    call["id"] = call["id"] or f"call{uuid.uuid4().hex[:9]}"
+                text = "".join(round_text)
+                assistant: dict[str, Any] = {"role": "assistant"}
+                if calls:
+                    # Some providers refuse text and tool calls in one message
+                    assistant["content"] = None
+                    assistant["tool_calls"] = [
+                        {
+                            "id": c["id"],
+                            "type": "function",
+                            "function": {
+                                "name": c["name"],
+                                "arguments": c["arguments"] or "{}",
+                            },
+                        }
+                        for c in calls
+                    ]
+                else:
+                    assistant["content"] = text or "(No answer.)"
+                messages.append(assistant)
+                add_pending("assistant", [assistant])
+                if result.truncated:
                     status = "truncated"
                     break
-                if message.stop_reason == "pause_turn":
-                    rounds += 1
-                    continue
-                if not tool_uses:
+                if not calls:
                     break
 
                 results: list[dict[str, Any]] = []
-                for block in tool_uses:
-                    output, is_error = run_tool(ctx, block["name"], block.get("input"))
-                    if not is_error and block["name"] not in tools_used:
-                        tools_used.append(block["name"])
+                for call in calls:
+                    output, is_error = _run_call(ctx, call)
+                    if not is_error and call["name"] not in tools_used:
+                        tools_used.append(call["name"])
                     results.append(
                         {
-                            "type": "tool_result",
-                            "tool_use_id": block["id"],
+                            "role": "tool",
+                            "tool_call_id": call["id"],
+                            "name": call["name"],
                             "content": output,
-                            **({"is_error": True} if is_error else {}),
                         }
                     )
-                    tool = TOOLS_BY_NAME.get(block["name"])
-                    yield CoachEvent(
-                        "tool",
-                        {
-                            "name": block["name"],
-                            "label": tool.label if tool else "Working",
-                            "state": "error" if is_error else "done",
-                        },
-                    )
-                messages.append({"role": "user", "content": results})
-                seq += 1
-                pending.append(
-                    CoachMessage(
-                        thread_id=thread_id,
-                        tenant_id=scope.tenant_id,
-                        user_id=scope.user_id,
-                        seq=seq,
-                        role="user",
-                        api_content=results,
-                    )
-                )
+                    yield _tool_event(call["name"], "error" if is_error else "done")
+                messages.extend(results)
+                add_pending("tool", results)
                 rounds += 1
         except Exception as exc:  # report every failure to the client
             logger.exception("Coach turn failed")
             status = "error"
-            error = _friendly_error(exc)
+            error = friendly_error(exc)
         except GeneratorExit:
             # Client went away mid-stream: keep the question, drop the turn.
             status = "error"
@@ -428,7 +342,7 @@ def run_turn(
                     "usage": {
                         "input_tokens": usage.input,
                         "output_tokens": usage.output,
-                        "cache_read_tokens": usage.cache_read,
+                        "cached_tokens": usage.cached,
                     },
                 },
             )
@@ -447,7 +361,7 @@ def _finish(
     text: str,
     status: str,
     tools_used: list[str],
-    usage: _Usage,
+    usage: Usage,
     model_used: str | None,
     seq: int,
 ) -> CoachMessage:
@@ -478,7 +392,7 @@ def _finish(
     final.tools_used = tools_used or None
     thread.input_tokens += usage.input
     thread.output_tokens += usage.output
-    thread.cache_read_tokens += usage.cache_read
+    thread.cache_read_tokens += usage.cached
     thread.updated_at = get_datetime_utc()
     thread.busy_since = None
     session.add(thread)

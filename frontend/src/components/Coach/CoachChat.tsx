@@ -299,7 +299,8 @@ export function CoachChat({
             </span>
           )}
           AI can make mistakes and is not medical advice. Your training
-          summaries (never GPS tracks) are sent to Anthropic.
+          summaries (never GPS tracks) are sent to{" "}
+          {status?.provider ?? "the AI provider"}.
         </p>
       </form>
     </div>

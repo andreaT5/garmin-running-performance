@@ -26,7 +26,7 @@ To enable emails, add these optional environment variables with values from your
 
 To enable Sentry, configure `SENTRY_DSN`.
 
-To tune the optional AI coach, set `COACH_MODEL`, `COACH_EFFORT` or `COACH_DAILY_MESSAGES` (see the README).
+To switch or tune the optional AI features (coach and training plans), set `AI_BASE_URL`, `AI_MODEL`, `AI_REASONING_EFFORT`, `COACH_DAILY_MESSAGES` or `PLAN_DAILY_GENERATIONS` (see the README). Self sign-up stays closed unless `USERS_OPEN_REGISTRATION` is `true`: the admin creates accounts on the Admin page.
 
 ### Secrets
 
@@ -38,7 +38,7 @@ Add these required values and mark them as secrets:
 
 To enable emails with an authenticated provider, add `SMTP_PASSWORD` as a secret.
 
-To enable the optional AI coach, add `ANTHROPIC_API_KEY` as a secret.
+To enable the optional AI coach and training plans, add `AI_API_KEY` as a secret (a Mistral key by default).
 
 You can generate secure values for `SECRET_KEY` and `FIRST_SUPERUSER_PASSWORD` with:
 

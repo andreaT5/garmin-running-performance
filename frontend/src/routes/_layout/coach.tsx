@@ -1,17 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import {
-  Footprints,
-  KeyRound,
-  MessageSquarePlus,
-  ShieldCheck,
-  Sparkles,
-  Trash2,
-} from "lucide-react"
+import { Footprints, MessageSquarePlus, Trash2 } from "lucide-react"
 import { z } from "zod"
 
 import { CoachService } from "@/client"
 import { CoachChat } from "@/components/Coach/CoachChat"
+import { AiDisabled } from "@/components/Common/AiDisabled"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -46,7 +40,7 @@ function CoachPage() {
       ) : status?.enabled ? (
         <CoachWorkspace />
       ) : (
-        <CoachDisabled />
+        <AiDisabled feature="The AI coach" />
       )}
     </div>
   )
@@ -133,48 +127,5 @@ function CoachWorkspace() {
         </CardContent>
       </Card>
     </div>
-  )
-}
-
-function CoachDisabled() {
-  return (
-    <Card>
-      <CardContent className="flex flex-col gap-4 py-2 text-sm">
-        <div className="flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Sparkles className="size-5" />
-          </div>
-          <div>
-            <p className="font-semibold">The AI coach is optional and off</p>
-            <p className="text-muted-foreground">
-              Everything else in the app works without it.
-            </p>
-          </div>
-        </div>
-        <ul className="grid gap-3 sm:grid-cols-2">
-          <li className="flex gap-2 rounded-lg border p-3">
-            <KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <span>
-              To enable it, the server administrator sets{" "}
-              <code className="rounded bg-muted px-1">ANTHROPIC_API_KEY</code>{" "}
-              (optionally{" "}
-              <code className="rounded bg-muted px-1">COACH_MODEL</code>,{" "}
-              <code className="rounded bg-muted px-1">COACH_EFFORT</code>,{" "}
-              <code className="rounded bg-muted px-1">
-                COACH_DAILY_MESSAGES
-              </code>
-              ) and restarts the backend.
-            </span>
-          </li>
-          <li className="flex gap-2 rounded-lg border p-3">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <span>
-              The coach only sees your own training summaries through read-only
-              tools, never your GPS tracks or other athletes.
-            </span>
-          </li>
-        </ul>
-      </CardContent>
-    </Card>
   )
 }

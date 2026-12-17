@@ -14,11 +14,11 @@ test.beforeEach(async ({ page }) => {
 })
 
 test("Coach is optional: explains how to enable it", async ({ page }) => {
-  // The e2e backend runs without ANTHROPIC_API_KEY
+  // The e2e backend runs without AI_API_KEY
   await page.goto("/coach")
   await expect(page.getByRole("heading", { name: "AI coach" })).toBeVisible()
   await expect(page.getByText("The AI coach is optional and off")).toBeVisible()
-  await expect(page.getByText("ANTHROPIC_API_KEY")).toBeVisible()
+  await expect(page.getByText("AI_API_KEY")).toBeVisible()
 })
 
 // ---------------------------------------------------------------------------
@@ -65,7 +65,8 @@ async function mockCoach(page: Page, opts: { quotaExceeded?: boolean } = {}) {
     if (path === "/status") {
       return json(route, {
         enabled: true,
-        model: "claude-opus-5-5",
+        provider: "Mistral AI",
+        model: "mistral-small-2603",
         daily_limit: 40,
         used_today: threads.length,
       })
@@ -117,7 +118,7 @@ async function mockCoach(page: Page, opts: { quotaExceeded?: boolean } = {}) {
         text,
         status: "ok",
         tools_used: ["get_athlete_snapshot", "get_training_trends"],
-        model: "claude-opus-5-5",
+        model: "mistral-small-2603",
         created_at: now,
       },
     )
@@ -167,8 +168,8 @@ async function mockCoach(page: Page, opts: { quotaExceeded?: boolean } = {}) {
             status: "ok",
             text,
             tools_used: ["get_athlete_snapshot", "get_training_trends"],
-            model: "claude-opus-5-5",
-            usage: { input_tokens: 1, output_tokens: 1, cache_read_tokens: 0 },
+            model: "mistral-small-2603",
+            usage: { input_tokens: 1, output_tokens: 1, cached_tokens: 0 },
           },
         ],
       ]),
@@ -198,6 +199,8 @@ test("Chat with the coach: streamed answer, data chips and markdown", async ({
   await expect(chat.getByText("stays text")).toBeVisible()
 
   await expect(page).toHaveURL(/thread=/)
+  // The disclaimer names the configured provider
+  await expect(page.getByText(/are sent to Mistral AI\./)).toBeVisible()
   await expect(
     page.getByRole("button", { name: /^Plan my next 7 days/ }),
   ).toBeVisible()

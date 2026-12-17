@@ -6,6 +6,8 @@ import {
   AthleteService,
   CoachService,
   GoalsService,
+  PlansService,
+  UtilsService,
 } from "@/client"
 import { TZ } from "@/lib/format"
 
@@ -98,6 +100,32 @@ export const coachThreadQuery = (id: string) =>
     queryFn: async () => (await CoachService.readThread({ path: { id } })).data,
   })
 
+export const publicConfigQuery = () =>
+  queryOptions({
+    queryKey: ["config"],
+    queryFn: async () => (await UtilsService.publicConfig()).data,
+    staleTime: 5 * 60_000,
+  })
+
+export const planStatusQuery = () =>
+  queryOptions({
+    queryKey: ["plans", "status"],
+    queryFn: async () => (await PlansService.readStatus()).data,
+  })
+
+export const plansQuery = () =>
+  queryOptions({
+    queryKey: ["plans", "list"],
+    queryFn: async () => (await PlansService.readPlans()).data,
+  })
+
+export const planQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["plans", "plan", id],
+    queryFn: async () =>
+      (await PlansService.readPlan({ path: { id }, query: { tz: TZ } })).data,
+  })
+
 /** Everything derived from the activity set must refresh after a mutation. */
 export function useInvalidateAll() {
   const qc = useQueryClient()
@@ -108,5 +136,6 @@ export function useInvalidateAll() {
       qc.invalidateQueries({ queryKey: ["analytics"] }),
       qc.invalidateQueries({ queryKey: ["goals"] }),
       qc.invalidateQueries({ queryKey: ["athlete"] }),
+      qc.invalidateQueries({ queryKey: ["plans"] }),
     ])
 }

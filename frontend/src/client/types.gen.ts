@@ -851,6 +851,10 @@ export type CoachStatus = {
      */
     enabled: boolean;
     /**
+     * Provider
+     */
+    provider?: string | null;
+    /**
      * Model
      */
     model?: string | null;
@@ -1500,6 +1504,601 @@ export type PeriodTotals = {
 };
 
 /**
+ * PlanActivityRef
+ */
+export type PlanActivityRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Workout Type
+     */
+    workout_type?: string | null;
+    /**
+     * Distance M
+     */
+    distance_m: number;
+    /**
+     * Moving Time S
+     */
+    moving_time_s: number;
+};
+
+/**
+ * PlanChange
+ */
+export type PlanChange = {
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Kind
+     */
+    kind: 'added' | 'removed' | 'changed';
+    before?: PlanWorkout | null;
+    after?: PlanWorkout | null;
+};
+
+/**
+ * PlanCompliance
+ */
+export type PlanCompliance = {
+    /**
+     * Planned Sessions
+     */
+    planned_sessions: number;
+    /**
+     * Done Sessions
+     */
+    done_sessions: number;
+    /**
+     * Planned Km
+     */
+    planned_km: number;
+    /**
+     * Actual Km
+     */
+    actual_km: number;
+};
+
+/**
+ * PlanCreate
+ *
+ * Either an existing race goal (``goal_id``) or a new race (``race``).
+ */
+export type PlanCreate = {
+    /**
+     * Goal Id
+     */
+    goal_id?: string | null;
+    race?: RaceIn | null;
+    /**
+     * Run Days
+     */
+    run_days: Array<number>;
+    /**
+     * Long Run Day
+     */
+    long_run_day?: number | null;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+    /**
+     * Language
+     */
+    language?: string;
+};
+
+/**
+ * PlanDetail
+ */
+export type PlanDetail = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Status
+     */
+    status: 'active' | 'archived';
+    /**
+     * Goal Id
+     */
+    goal_id: string;
+    /**
+     * Race Name
+     */
+    race_name: string;
+    /**
+     * Race Distance M
+     */
+    race_distance_m: number;
+    /**
+     * Race Date
+     */
+    race_date: string;
+    /**
+     * Target Time S
+     */
+    target_time_s?: number | null;
+    /**
+     * Start Date
+     */
+    start_date: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Days Per Week
+     */
+    days_per_week: number;
+    /**
+     * Run Days
+     */
+    run_days: Array<number>;
+    /**
+     * Long Run Day
+     */
+    long_run_day?: number | null;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+    /**
+     * Language
+     */
+    language: string;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Weeks
+     */
+    weeks: Array<PlanWeekView>;
+    active_revision: PlanRevisionPublic;
+    proposal?: PlanProposal | null;
+    /**
+     * History
+     */
+    history: Array<PlanRevisionPublic>;
+    compliance: PlanCompliance;
+    /**
+     * Review Due Week
+     */
+    review_due_week?: string | null;
+    /**
+     * Predicted Time S
+     */
+    predicted_time_s?: number | null;
+};
+
+/**
+ * PlanJobPublic
+ */
+export type PlanJobPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'create' | 'review' | 'regenerate';
+    /**
+     * Status
+     */
+    status: 'running' | 'done' | 'error';
+    /**
+     * Stage
+     */
+    stage?: string | null;
+    /**
+     * Weeks Done
+     */
+    weeks_done?: number;
+    /**
+     * Weeks Total
+     */
+    weeks_total?: number;
+    /**
+     * Plan Id
+     */
+    plan_id?: string | null;
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * PlanProposal
+ */
+export type PlanProposal = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * Kind
+     */
+    kind: 'initial' | 'review' | 'regenerate';
+    /**
+     * Status
+     */
+    status: 'active' | 'proposed' | 'superseded' | 'rejected';
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Changes
+     */
+    changes: Array<string>;
+    /**
+     * Warnings
+     */
+    warnings: Array<string>;
+    /**
+     * Review Week Start
+     */
+    review_week_start?: string | null;
+    /**
+     * Athlete Note
+     */
+    athlete_note?: string | null;
+    /**
+     * Model
+     */
+    model?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Diff
+     */
+    diff: Array<PlanChange>;
+};
+
+/**
+ * PlanRegenerateIn
+ */
+export type PlanRegenerateIn = {
+    /**
+     * Run Days
+     */
+    run_days?: Array<number> | null;
+    /**
+     * Long Run Day
+     */
+    long_run_day?: number | null;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+};
+
+/**
+ * PlanReviewIn
+ */
+export type PlanReviewIn = {
+    /**
+     * Note
+     */
+    note?: string | null;
+};
+
+/**
+ * PlanRevisionPublic
+ */
+export type PlanRevisionPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * Kind
+     */
+    kind: 'initial' | 'review' | 'regenerate';
+    /**
+     * Status
+     */
+    status: 'active' | 'proposed' | 'superseded' | 'rejected';
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Changes
+     */
+    changes: Array<string>;
+    /**
+     * Warnings
+     */
+    warnings: Array<string>;
+    /**
+     * Review Week Start
+     */
+    review_week_start?: string | null;
+    /**
+     * Athlete Note
+     */
+    athlete_note?: string | null;
+    /**
+     * Model
+     */
+    model?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * PlanStatusPublic
+ */
+export type PlanStatusPublic = {
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Provider
+     */
+    provider?: string | null;
+    /**
+     * Model
+     */
+    model?: string | null;
+    /**
+     * Daily Limit
+     */
+    daily_limit: number;
+    /**
+     * Used Today
+     */
+    used_today: number;
+    running_job?: PlanJobPublic | null;
+};
+
+/**
+ * PlanSummary
+ */
+export type PlanSummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Status
+     */
+    status: 'active' | 'archived';
+    /**
+     * Goal Id
+     */
+    goal_id: string;
+    /**
+     * Race Name
+     */
+    race_name: string;
+    /**
+     * Race Distance M
+     */
+    race_distance_m: number;
+    /**
+     * Race Date
+     */
+    race_date: string;
+    /**
+     * Target Time S
+     */
+    target_time_s?: number | null;
+    /**
+     * Start Date
+     */
+    start_date: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * PlanUpdate
+ */
+export type PlanUpdate = {
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Status
+     */
+    status?: 'active' | 'archived' | null;
+};
+
+/**
+ * PlanWeekView
+ */
+export type PlanWeekView = {
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Start Date
+     */
+    start_date: string;
+    /**
+     * End Date
+     */
+    end_date: string;
+    /**
+     * Phase
+     */
+    phase: 'base' | 'build' | 'peak' | 'taper' | 'race' | 'recovery';
+    /**
+     * Focus
+     */
+    focus: string;
+    /**
+     * Planned Km
+     */
+    planned_km: number;
+    /**
+     * Actual Km
+     */
+    actual_km: number;
+    /**
+     * Is Current
+     */
+    is_current: boolean;
+    /**
+     * Workouts
+     */
+    workouts: Array<PlanWorkoutView>;
+    /**
+     * Extra Activities
+     */
+    extra_activities?: Array<PlanActivityRef>;
+};
+
+/**
+ * PlanWorkout
+ */
+export type PlanWorkout = {
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Type
+     */
+    type: 'easy' | 'recovery' | 'long' | 'tempo' | 'intervals' | 'race';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Description
+     */
+    description?: string;
+    /**
+     * Distance Km
+     */
+    distance_km?: number | null;
+    /**
+     * Duration Min
+     */
+    duration_min?: number | null;
+    /**
+     * Target Pace
+     */
+    target_pace?: string | null;
+    /**
+     * Target Hr
+     */
+    target_hr?: string | null;
+    /**
+     * Key
+     */
+    key?: boolean;
+};
+
+/**
+ * PlanWorkoutView
+ */
+export type PlanWorkoutView = {
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Type
+     */
+    type: 'easy' | 'recovery' | 'long' | 'tempo' | 'intervals' | 'race';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Description
+     */
+    description?: string;
+    /**
+     * Distance Km
+     */
+    distance_km?: number | null;
+    /**
+     * Duration Min
+     */
+    duration_min?: number | null;
+    /**
+     * Target Pace
+     */
+    target_pace?: string | null;
+    /**
+     * Target Hr
+     */
+    target_hr?: string | null;
+    /**
+     * Key
+     */
+    key?: boolean;
+    /**
+     * Status
+     */
+    status: 'done' | 'missed' | 'today' | 'upcoming';
+    /**
+     * Activities
+     */
+    activities?: Array<PlanActivityRef>;
+};
+
+/**
+ * PlansPublic
+ */
+export type PlansPublic = {
+    /**
+     * Data
+     */
+    data: Array<PlanSummary>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * PrivateUserCreate
  */
 export type PrivateUserCreate = {
@@ -1519,6 +2118,38 @@ export type PrivateUserCreate = {
      * Is Verified
      */
     is_verified?: boolean;
+};
+
+/**
+ * PublicConfig
+ */
+export type PublicConfig = {
+    /**
+     * Open Registration
+     */
+    open_registration: boolean;
+};
+
+/**
+ * RaceIn
+ */
+export type RaceIn = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Distance M
+     */
+    distance_m: number;
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Target Time S
+     */
+    target_time_s: number;
 };
 
 /**
@@ -2458,6 +3089,22 @@ export type utilsTestEmailResponses = {
 
 export type utilsTestEmailResponse = utilsTestEmailResponses[keyof utilsTestEmailResponses];
 
+export type utilsPublicConfigData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/utils/config/';
+};
+
+export type utilsPublicConfigResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublicConfig;
+};
+
+export type utilsPublicConfigResponse = utilsPublicConfigResponses[keyof utilsPublicConfigResponses];
+
 export type utilsHealthCheckData = {
     body?: never;
     path?: never;
@@ -3246,6 +3893,354 @@ export type coachPostMessageResponses = {
      */
     200: unknown;
 };
+
+export type plansReadStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/plans/status';
+};
+
+export type plansReadStatusResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanStatusPublic;
+};
+
+export type plansReadStatusResponse = plansReadStatusResponses[keyof plansReadStatusResponses];
+
+export type plansReadPlansData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/plans/';
+};
+
+export type plansReadPlansResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlansPublic;
+};
+
+export type plansReadPlansResponse = plansReadPlansResponses[keyof plansReadPlansResponses];
+
+export type plansCreatePlanData = {
+    body: PlanCreate;
+    path?: never;
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/plans/';
+};
+
+export type plansCreatePlanErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansCreatePlanError = plansCreatePlanErrors[keyof plansCreatePlanErrors];
+
+export type plansCreatePlanResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type plansReadJobData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/plans/jobs/{job_id}';
+};
+
+export type plansReadJobErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansReadJobError = plansReadJobErrors[keyof plansReadJobErrors];
+
+export type plansReadJobResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanJobPublic;
+};
+
+export type plansReadJobResponse = plansReadJobResponses[keyof plansReadJobResponses];
+
+export type plansDeletePlanData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/plans/{id}';
+};
+
+export type plansDeletePlanErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansDeletePlanError = plansDeletePlanErrors[keyof plansDeletePlanErrors];
+
+export type plansDeletePlanResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type plansDeletePlanResponse = plansDeletePlanResponses[keyof plansDeletePlanResponses];
+
+export type plansReadPlanData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/plans/{id}';
+};
+
+export type plansReadPlanErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansReadPlanError = plansReadPlanErrors[keyof plansReadPlanErrors];
+
+export type plansReadPlanResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanDetail;
+};
+
+export type plansReadPlanResponse = plansReadPlanResponses[keyof plansReadPlanResponses];
+
+export type plansUpdatePlanData = {
+    body: PlanUpdate;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/plans/{id}';
+};
+
+export type plansUpdatePlanErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansUpdatePlanError = plansUpdatePlanErrors[keyof plansUpdatePlanErrors];
+
+export type plansUpdatePlanResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanDetail;
+};
+
+export type plansUpdatePlanResponse = plansUpdatePlanResponses[keyof plansUpdatePlanResponses];
+
+export type plansReviewPlanData = {
+    body: PlanReviewIn;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/plans/{id}/review';
+};
+
+export type plansReviewPlanErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansReviewPlanError = plansReviewPlanErrors[keyof plansReviewPlanErrors];
+
+export type plansReviewPlanResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type plansRegeneratePlanData = {
+    body: PlanRegenerateIn;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/plans/{id}/regenerate';
+};
+
+export type plansRegeneratePlanErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansRegeneratePlanError = plansRegeneratePlanErrors[keyof plansRegeneratePlanErrors];
+
+export type plansRegeneratePlanResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type plansAcceptRevisionData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+        /**
+         * Revision Id
+         */
+        revision_id: string;
+    };
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/plans/{id}/revisions/{revision_id}/accept';
+};
+
+export type plansAcceptRevisionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansAcceptRevisionError = plansAcceptRevisionErrors[keyof plansAcceptRevisionErrors];
+
+export type plansAcceptRevisionResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanDetail;
+};
+
+export type plansAcceptRevisionResponse = plansAcceptRevisionResponses[keyof plansAcceptRevisionResponses];
+
+export type plansRejectRevisionData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+        /**
+         * Revision Id
+         */
+        revision_id: string;
+    };
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/plans/{id}/revisions/{revision_id}/reject';
+};
+
+export type plansRejectRevisionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansRejectRevisionError = plansRejectRevisionErrors[keyof plansRejectRevisionErrors];
+
+export type plansRejectRevisionResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanDetail;
+};
+
+export type plansRejectRevisionResponse = plansRejectRevisionResponses[keyof plansRejectRevisionResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

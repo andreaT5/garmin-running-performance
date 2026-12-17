@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { activitiesDeleteActivityData, activitiesDeleteActivityErrors, activitiesDeleteActivityResponses, activitiesDownloadActivityFileData, activitiesDownloadActivityFileErrors, activitiesDownloadActivityFileResponses, activitiesReadActivitiesData, activitiesReadActivitiesErrors, activitiesReadActivitiesResponses, activitiesReadActivityData, activitiesReadActivityErrors, activitiesReadActivityResponses, activitiesReadActivityStreamsData, activitiesReadActivityStreamsErrors, activitiesReadActivityStreamsResponses, activitiesRecomputeActivitiesData, activitiesRecomputeActivitiesResponses, activitiesUpdateActivityData, activitiesUpdateActivityErrors, activitiesUpdateActivityResponses, activitiesUploadActivitiesData, activitiesUploadActivitiesErrors, activitiesUploadActivitiesResponses, analyticsReadActivityPointsData, analyticsReadActivityPointsErrors, analyticsReadActivityPointsResponses, analyticsReadFitnessData, analyticsReadFitnessErrors, analyticsReadFitnessResponses, analyticsReadOverviewData, analyticsReadOverviewErrors, analyticsReadOverviewResponses, analyticsReadRecordsData, analyticsReadRecordsErrors, analyticsReadRecordsResponses, analyticsReadTrendsData, analyticsReadTrendsErrors, analyticsReadTrendsResponses, athleteReadProfileData, athleteReadProfileResponses, athleteUpdateProfileData, athleteUpdateProfileErrors, athleteUpdateProfileResponses, coachCreateThreadData, coachCreateThreadErrors, coachCreateThreadResponses, coachDeleteThreadData, coachDeleteThreadErrors, coachDeleteThreadResponses, coachPostMessageData, coachPostMessageErrors, coachPostMessageResponses, coachReadStatusData, coachReadStatusResponses, coachReadThreadData, coachReadThreadErrors, coachReadThreadResponses, coachReadThreadsData, coachReadThreadsErrors, coachReadThreadsResponses, goalsCreateGoalData, goalsCreateGoalErrors, goalsCreateGoalResponses, goalsDeleteGoalData, goalsDeleteGoalErrors, goalsDeleteGoalResponses, goalsReadGoalsData, goalsReadGoalsErrors, goalsReadGoalsResponses, goalsUpdateGoalData, goalsUpdateGoalErrors, goalsUpdateGoalResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { activitiesDeleteActivityData, activitiesDeleteActivityErrors, activitiesDeleteActivityResponses, activitiesDownloadActivityFileData, activitiesDownloadActivityFileErrors, activitiesDownloadActivityFileResponses, activitiesReadActivitiesData, activitiesReadActivitiesErrors, activitiesReadActivitiesResponses, activitiesReadActivityData, activitiesReadActivityErrors, activitiesReadActivityResponses, activitiesReadActivityStreamsData, activitiesReadActivityStreamsErrors, activitiesReadActivityStreamsResponses, activitiesRecomputeActivitiesData, activitiesRecomputeActivitiesResponses, activitiesUpdateActivityData, activitiesUpdateActivityErrors, activitiesUpdateActivityResponses, activitiesUploadActivitiesData, activitiesUploadActivitiesErrors, activitiesUploadActivitiesResponses, analyticsReadActivityPointsData, analyticsReadActivityPointsErrors, analyticsReadActivityPointsResponses, analyticsReadFitnessData, analyticsReadFitnessErrors, analyticsReadFitnessResponses, analyticsReadOverviewData, analyticsReadOverviewErrors, analyticsReadOverviewResponses, analyticsReadRecordsData, analyticsReadRecordsErrors, analyticsReadRecordsResponses, analyticsReadTrendsData, analyticsReadTrendsErrors, analyticsReadTrendsResponses, athleteReadProfileData, athleteReadProfileResponses, athleteUpdateProfileData, athleteUpdateProfileErrors, athleteUpdateProfileResponses, coachCreateThreadData, coachCreateThreadErrors, coachCreateThreadResponses, coachDeleteThreadData, coachDeleteThreadErrors, coachDeleteThreadResponses, coachPostMessageData, coachPostMessageErrors, coachPostMessageResponses, coachReadStatusData, coachReadStatusResponses, coachReadThreadData, coachReadThreadErrors, coachReadThreadResponses, coachReadThreadsData, coachReadThreadsErrors, coachReadThreadsResponses, goalsCreateGoalData, goalsCreateGoalErrors, goalsCreateGoalResponses, goalsDeleteGoalData, goalsDeleteGoalErrors, goalsDeleteGoalResponses, goalsReadGoalsData, goalsReadGoalsErrors, goalsReadGoalsResponses, goalsUpdateGoalData, goalsUpdateGoalErrors, goalsUpdateGoalResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, plansAcceptRevisionData, plansAcceptRevisionErrors, plansAcceptRevisionResponses, plansCreatePlanData, plansCreatePlanErrors, plansCreatePlanResponses, plansDeletePlanData, plansDeletePlanErrors, plansDeletePlanResponses, plansReadJobData, plansReadJobErrors, plansReadJobResponses, plansReadPlanData, plansReadPlanErrors, plansReadPlanResponses, plansReadPlansData, plansReadPlansResponses, plansReadStatusData, plansReadStatusResponses, plansRegeneratePlanData, plansRegeneratePlanErrors, plansRegeneratePlanResponses, plansRejectRevisionData, plansRejectRevisionErrors, plansRejectRevisionResponses, plansReviewPlanData, plansReviewPlanErrors, plansReviewPlanResponses, plansUpdatePlanData, plansUpdatePlanErrors, plansUpdatePlanResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsPublicConfigData, utilsPublicConfigResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -197,6 +197,9 @@ export class UsersService {
      * Register User
      *
      * Create new user without the need to be logged in.
+     *
+     * Only when self sign-up is enabled (`USERS_OPEN_REGISTRATION`); otherwise
+     * an administrator creates accounts.
      */
     public static registerUser<ThrowOnError extends boolean = true>(options: Options<usersRegisterUserData, ThrowOnError>) {
         return (options.client ?? client).post<usersRegisterUserResponses, usersRegisterUserErrors, ThrowOnError>({
@@ -268,6 +271,19 @@ export class UtilsService {
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/utils/test-email/',
+            ...options
+        });
+    }
+    
+    /**
+     * Public Config
+     *
+     * Settings the login page needs before anyone is signed in.
+     */
+    public static publicConfig<ThrowOnError extends boolean = true>(options?: Options<utilsPublicConfigData, ThrowOnError>) {
+        return (options?.client ?? client).get<utilsPublicConfigResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            url: '/api/v1/utils/config/',
             ...options
         });
     }
@@ -670,6 +686,188 @@ export class CoachService {
                 'Content-Type': 'application/json',
                 ...options.headers
             }
+        });
+    }
+}
+
+export class PlansService {
+    /**
+     * Read Status
+     *
+     * Whether AI planning is available, the daily quota and any running job.
+     */
+    public static readStatus<ThrowOnError extends boolean = true>(options?: Options<plansReadStatusData, ThrowOnError>) {
+        return (options?.client ?? client).get<plansReadStatusResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/status',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Plans
+     *
+     * Plans, the active one first.
+     */
+    public static readPlans<ThrowOnError extends boolean = true>(options?: Options<plansReadPlansData, ThrowOnError>) {
+        return (options?.client ?? client).get<plansReadPlansResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Plan
+     *
+     * Generate a training plan for a race goal (Server-Sent Events).
+     *
+     * Events: `start` (job id), `status` (stage), `progress` (weeks written),
+     * then `done` (plan id) or `error`. The plan is saved even if the client
+     * disconnects; poll `GET /plans/jobs/{job_id}`.
+     */
+    public static createPlan<ThrowOnError extends boolean = true>(options: Options<plansCreatePlanData, ThrowOnError, unknown>) {
+        return (options.client ?? client).sse.post<plansCreatePlanResponses, plansCreatePlanErrors, ThrowOnError>({
+            responseType: 'text',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Read Job
+     *
+     * Progress of a plan generation or review (for a page that reconnects).
+     */
+    public static readJob<ThrowOnError extends boolean = true>(options: Options<plansReadJobData, ThrowOnError>) {
+        return (options.client ?? client).get<plansReadJobResponses, plansReadJobErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/jobs/{job_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Delete Plan
+     *
+     * Delete a plan and its history (the race goal stays).
+     */
+    public static deletePlan<ThrowOnError extends boolean = true>(options: Options<plansDeletePlanData, ThrowOnError>) {
+        return (options.client ?? client).delete<plansDeletePlanResponses, plansDeletePlanErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/{id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Plan
+     *
+     * The plan's calendar with what was actually run, and any pending proposal.
+     */
+    public static readPlan<ThrowOnError extends boolean = true>(options: Options<plansReadPlanData, ThrowOnError>) {
+        return (options.client ?? client).get<plansReadPlanResponses, plansReadPlanErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/{id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update Plan
+     *
+     * Rename, archive or re-activate a plan (one active plan at a time).
+     */
+    public static updatePlan<ThrowOnError extends boolean = true>(options: Options<plansUpdatePlanData, ThrowOnError>) {
+        return (options.client ?? client).patch<plansUpdatePlanResponses, plansUpdatePlanErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/{id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Review Plan
+     *
+     * Weekly review: compare the last week with the plan and propose changes.
+     *
+     * The result is a proposal (`proposal` in the plan) to accept or reject.
+     * Same events as plan creation.
+     */
+    public static reviewPlan<ThrowOnError extends boolean = true>(options: Options<plansReviewPlanData, ThrowOnError, unknown>) {
+        return (options.client ?? client).sse.post<plansReviewPlanResponses, plansReviewPlanErrors, ThrowOnError>({
+            responseType: 'text',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/{id}/review',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Regenerate Plan
+     *
+     * Rebuild the rest of the plan, e.g. after changing the running days.
+     *
+     * Days already past are kept; the new calendar applies straight away.
+     * Same events as plan creation.
+     */
+    public static regeneratePlan<ThrowOnError extends boolean = true>(options: Options<plansRegeneratePlanData, ThrowOnError, unknown>) {
+        return (options.client ?? client).sse.post<plansRegeneratePlanResponses, plansRegeneratePlanErrors, ThrowOnError>({
+            responseType: 'text',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/{id}/regenerate',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Accept Revision
+     *
+     * Apply a weekly-review proposal (days already past stay as they were).
+     */
+    public static acceptRevision<ThrowOnError extends boolean = true>(options: Options<plansAcceptRevisionData, ThrowOnError>) {
+        return (options.client ?? client).post<plansAcceptRevisionResponses, plansAcceptRevisionErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/{id}/revisions/{revision_id}/accept',
+            ...options
+        });
+    }
+    
+    /**
+     * Reject Revision
+     *
+     * Keep the plan as it is.
+     */
+    public static rejectRevision<ThrowOnError extends boolean = true>(options: Options<plansRejectRevisionData, ThrowOnError>) {
+        return (options.client ?? client).post<plansRejectRevisionResponses, plansRejectRevisionErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/{id}/revisions/{revision_id}/reject',
+            ...options
         });
     }
 }

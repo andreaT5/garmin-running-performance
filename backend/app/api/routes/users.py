@@ -148,7 +148,15 @@ def delete_user_me(session: SessionDep, current_user: CurrentUser) -> Any:
 def register_user(session: SessionDep, user_in: UserRegister) -> Any:
     """
     Create new user without the need to be logged in.
+
+    Only when self sign-up is enabled (`USERS_OPEN_REGISTRATION`); otherwise
+    an administrator creates accounts.
     """
+    if not settings.USERS_OPEN_REGISTRATION:
+        raise HTTPException(
+            status_code=403,
+            detail="Sign-up is closed: ask an administrator to create your account",
+        )
     user = crud.get_user_by_email(session=session, email=user_in.email)
     if user:
         raise HTTPException(

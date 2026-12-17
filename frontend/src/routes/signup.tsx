@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
+import { UtilsService } from "@/client"
 import { AuthLayout } from "@/components/Common/AuthLayout"
 import {
   Form,
@@ -47,6 +48,11 @@ export const Route = createFileRoute("/signup")({
         to: "/",
       })
     }
+    // Accounts are created by an administrator unless sign-up is open
+    const open = await UtilsService.publicConfig()
+      .then((r) => r.data.open_registration)
+      .catch(() => false)
+    if (!open) throw redirect({ to: "/login" })
   },
   head: () => ({
     meta: [

@@ -19,6 +19,7 @@ import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutCoachRouteImport } from './routes/_layout/coach'
 import { Route as LayoutCompareRouteImport } from './routes/_layout/compare'
 import { Route as LayoutGoalsRouteImport } from './routes/_layout/goals'
+import { Route as LayoutPlanRouteImport } from './routes/_layout/plan'
 import { Route as LayoutRecordsRouteImport } from './routes/_layout/records'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutTrendsRouteImport } from './routes/_layout/trends'
@@ -74,6 +75,11 @@ const LayoutGoalsRoute = LayoutGoalsRouteImport.update({
   path: '/goals',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutPlanRoute = LayoutPlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutRecordsRoute = LayoutRecordsRouteImport.update({
   id: '/records',
   path: '/records',
@@ -111,6 +117,7 @@ export interface FileRoutesByFullPath {
   '/coach': typeof LayoutCoachRoute
   '/compare': typeof LayoutCompareRoute
   '/goals': typeof LayoutGoalsRoute
+  '/plan': typeof LayoutPlanRoute
   '/records': typeof LayoutRecordsRoute
   '/settings': typeof LayoutSettingsRoute
   '/trends': typeof LayoutTrendsRoute
@@ -126,6 +133,7 @@ export interface FileRoutesByTo {
   '/coach': typeof LayoutCoachRoute
   '/compare': typeof LayoutCompareRoute
   '/goals': typeof LayoutGoalsRoute
+  '/plan': typeof LayoutPlanRoute
   '/records': typeof LayoutRecordsRoute
   '/settings': typeof LayoutSettingsRoute
   '/trends': typeof LayoutTrendsRoute
@@ -144,6 +152,7 @@ export interface FileRoutesById {
   '/_layout/coach': typeof LayoutCoachRoute
   '/_layout/compare': typeof LayoutCompareRoute
   '/_layout/goals': typeof LayoutGoalsRoute
+  '/_layout/plan': typeof LayoutPlanRoute
   '/_layout/records': typeof LayoutRecordsRoute
   '/_layout/settings': typeof LayoutSettingsRoute
   '/_layout/trends': typeof LayoutTrendsRoute
@@ -163,6 +172,7 @@ export interface FileRouteTypes {
     | '/coach'
     | '/compare'
     | '/goals'
+    | '/plan'
     | '/records'
     | '/settings'
     | '/trends'
@@ -178,6 +188,7 @@ export interface FileRouteTypes {
     | '/coach'
     | '/compare'
     | '/goals'
+    | '/plan'
     | '/records'
     | '/settings'
     | '/trends'
@@ -195,6 +206,7 @@ export interface FileRouteTypes {
     | '/_layout/coach'
     | '/_layout/compare'
     | '/_layout/goals'
+    | '/_layout/plan'
     | '/_layout/records'
     | '/_layout/settings'
     | '/_layout/trends'
@@ -283,6 +295,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutGoalsRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/plan': {
+      id: '/_layout/plan'
+      path: '/plan'
+      fullPath: '/plan'
+      preLoaderRoute: typeof LayoutPlanRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/records': {
       id: '/_layout/records'
       path: '/records'
@@ -326,6 +345,7 @@ interface LayoutRouteChildren {
   LayoutCoachRoute: typeof LayoutCoachRoute
   LayoutCompareRoute: typeof LayoutCompareRoute
   LayoutGoalsRoute: typeof LayoutGoalsRoute
+  LayoutPlanRoute: typeof LayoutPlanRoute
   LayoutRecordsRoute: typeof LayoutRecordsRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
   LayoutTrendsRoute: typeof LayoutTrendsRoute
@@ -339,6 +359,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutCoachRoute: LayoutCoachRoute,
   LayoutCompareRoute: LayoutCompareRoute,
   LayoutGoalsRoute: LayoutGoalsRoute,
+  LayoutPlanRoute: LayoutPlanRoute,
   LayoutRecordsRoute: LayoutRecordsRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
   LayoutTrendsRoute: LayoutTrendsRoute,

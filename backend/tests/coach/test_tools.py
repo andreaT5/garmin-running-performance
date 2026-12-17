@@ -56,6 +56,7 @@ def test_every_tool_returns_compact_json(client: TestClient, db: Session) -> Non
         "get_fitness_history": {"days": 120},
         "get_records_and_predictions": {},
         "get_goals": {},
+        "get_training_plan": {},
     }
     assert set(inputs) == {t.name for t in TOOLS}
     for name, args in inputs.items():
@@ -96,11 +97,13 @@ def test_tool_input_errors(client: TestClient, db: Session) -> None:
 
 def test_definitions_and_formatters() -> None:
     defs = tool_definitions()
-    assert [d["name"] for d in defs] == [t.name for t in TOOLS]
+    assert [d["function"]["name"] for d in defs] == [t.name for t in TOOLS]
     for d in defs:
-        assert d["input_schema"]["type"] == "object"
-        assert d["input_schema"]["additionalProperties"] is False
-        assert len(d["description"]) > 80
+        assert d["type"] == "function"
+        fn = d["function"]
+        assert fn["parameters"]["type"] == "object"
+        assert fn["parameters"]["additionalProperties"] is False
+        assert len(fn["description"]) > 80
     assert pace(1000 / 300) == "5:00/km"
     assert pace(0) is None
     assert duration(3725) == "1:02:05" and duration(65) == "1:05"

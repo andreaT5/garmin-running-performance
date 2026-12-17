@@ -1,0 +1,323 @@
+import { expect, type Page, type Route, test } from "@playwright/test"
+
+import { createUser } from "./utils/privateApi.ts"
+import { randomEmail, randomPassword } from "./utils/random"
+import { logInUser } from "./utils/user"
+
+test.use({ storageState: { cookies: [], origins: [] } })
+
+test.beforeEach(async ({ page }) => {
+  const email = randomEmail()
+  const password = randomPassword()
+  await createUser({ email, password })
+  await logInUser(page, email, password)
+})
+
+test("Training plans are optional: explains how to enable them", async ({
+  page,
+}) => {
+  // The e2e backend runs without AI_API_KEY
+  await page.getByRole("link", { name: "Plan" }).click()
+  await expect(page).toHaveURL(/\/plan$/)
+  await expect(
+    page.getByText("AI training plans is optional and off"),
+  ).toBeVisible()
+  await expect(page.getByText("AI_API_KEY")).toBeVisible()
+})
+
+// ---------------------------------------------------------------------------
+// Enabled planner, with the plan API mocked in the browser
+// ---------------------------------------------------------------------------
+
+const DAY = 864e5
+
+function iso(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+
+function addDays(d: Date, n: number): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+}
+
+const now = new Date()
+const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+const thisMonday = addDays(today, -((today.getDay() + 6) % 7))
+const lastMonday = addDays(thisMonday, -7)
+const raceDay = addDays(thisMonday, 13) // Sunday of next week
+
+function workout(day: Date, type: string, title: string, km: number) {
+  const date = iso(day)
+  const status =
+    day < today
+      ? date === iso(addDays(lastMonday, 3))
+        ? "missed"
+        : "done"
+      : date === iso(today)
+        ? "today"
+        : "upcoming"
+  return {
+    date,
+    type,
+    title,
+    description: `${title}: warm up 10 minutes, then steady.`,
+    distance_km: km,
+    duration_min: null,
+    target_pace: type === "tempo" ? "4:55/km" : "5:50-6:10/km",
+    target_hr: "Z2",
+    key: type !== "easy",
+    status,
+    activities: [],
+  }
+}
+
+function week(index: number, monday: Date, longKm: number) {
+  const race = index === 3
+  const workouts = [
+    workout(addDays(monday, 1), "easy", "Easy 6 km", 6),
+    workout(addDays(monday, 3), "tempo", "Tempo 3×8 min", 8),
+    race
+      ? workout(raceDay, "race", "Race day", 21.1)
+      : workout(addDays(monday, 6), "long", `Long run ${longKm} km`, longKm),
+  ]
+  return {
+    index,
+    start_date: iso(monday),
+    end_date: iso(addDays(monday, 6)),
+    phase: race ? "race" : index === 2 ? "taper" : "peak",
+    focus: race ? "Arrive fresh." : "Keep the easy days easy.",
+    planned_km: workouts.reduce((s, w) => s + w.distance_km, 0),
+    actual_km: index === 1 ? 20 : 0,
+    is_current: index === 2,
+    workouts,
+    extra_activities: [],
+  }
+}
+
+function revision(n: number, kind: string, status: string) {
+  return {
+    id: `rev-${n}`,
+    number: n,
+    kind,
+    status,
+    summary: "Ease the long run after a missed tempo.",
+    changes: kind === "review" ? ["Sunday long run shortened to 12 km."] : [],
+    warnings: [],
+    review_week_start: kind === "review" ? iso(lastMonday) : null,
+    athlete_note: null,
+    model: "mistral-small-2603",
+    created_at: new Date(Date.now() - n * DAY).toISOString(),
+  }
+}
+
+function makePlan(longKm = 14) {
+  return {
+    id: "plan-1",
+    title: "City Half in 3 weeks",
+    status: "active",
+    goal_id: "goal-1",
+    race_name: "City Half",
+    race_distance_m: 21097.5,
+    race_date: iso(raceDay),
+    target_time_s: 6900,
+    start_date: iso(lastMonday),
+    created_at: lastMonday.toISOString(),
+    days_per_week: 3,
+    run_days: [1, 3, 6],
+    long_run_day: 6,
+    notes: null,
+    language: "en",
+    summary: "## Approach\nThree **quality** weeks, then a taper.",
+    weeks: [
+      week(1, lastMonday, 16),
+      week(2, thisMonday, longKm),
+      week(3, addDays(thisMonday, 7), 0),
+    ],
+    active_revision: revision(1, "initial", "active"),
+    proposal: null as unknown,
+    history: [revision(1, "initial", "active")],
+    compliance: {
+      planned_sessions: 3,
+      done_sessions: 2,
+      planned_km: 30,
+      actual_km: 20,
+    },
+    review_due_week: iso(lastMonday) as string | null,
+    predicted_time_s: 7020,
+  }
+}
+
+function sse(events: [string, unknown][]) {
+  return events
+    .map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`)
+    .join("")
+}
+
+const JOB_EVENTS: [string, unknown][] = [
+  ["start", { job_id: "job-1" }],
+  ["status", { stage: "reading", message: "Reading" }],
+  ["status", { stage: "designing", message: "Designing" }],
+  ["progress", { weeks_done: 1, weeks_total: 3 }],
+  ["progress", { weeks_done: 3, weeks_total: 3 }],
+  ["status", { stage: "saving", message: "Saving" }],
+  ["done", { plan_id: "plan-1" }],
+]
+
+async function mockPlans(
+  page: Page,
+  initial: ReturnType<typeof makePlan> | null,
+) {
+  const state = { plan: initial, created: null as unknown }
+  const json = (route: Route, body: unknown, status = 200) =>
+    route.fulfill({ status, json: body })
+  const summary = (p: ReturnType<typeof makePlan>) => {
+    const { weeks: _w, history: _h, ...rest } = p
+    return rest
+  }
+  await page.route("**/api/v1/plans**", async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname.replace(/^.*\/api\/v1\/plans/, "")
+    const method = req.method()
+    if (path === "/status")
+      return json(route, {
+        enabled: true,
+        provider: "Mistral AI",
+        model: "mistral-small-2603",
+        daily_limit: 10,
+        used_today: 0,
+        running_job: null,
+      })
+    if (path === "/" && method === "GET")
+      return json(route, {
+        data: state.plan ? [summary(state.plan)] : [],
+        count: state.plan ? 1 : 0,
+      })
+    if (path === "/" && method === "POST") {
+      state.created = req.postDataJSON()
+      state.plan = makePlan()
+      state.plan.review_due_week = null
+      return route.fulfill({
+        contentType: "text/event-stream",
+        body: sse(JOB_EVENTS),
+      })
+    }
+    if (!state.plan) return json(route, { detail: "Plan not found" }, 404)
+    if (path === "/plan-1") return json(route, state.plan)
+    if (path === "/plan-1/review" && method === "POST") {
+      const proposal = {
+        ...revision(2, "review", "proposed"),
+        diff: [
+          {
+            date: iso(addDays(thisMonday, 6)),
+            kind: "changed",
+            before: state.plan.weeks[1].workouts[2],
+            after: {
+              ...state.plan.weeks[1].workouts[2],
+              title: "Long run 12 km",
+              distance_km: 12,
+            },
+          },
+        ],
+      }
+      state.plan = { ...state.plan, proposal, review_due_week: null }
+      return route.fulfill({
+        contentType: "text/event-stream",
+        body: sse([
+          ["start", { job_id: "job-2" }],
+          ["status", { stage: "reviewing", message: "Reviewing" }],
+          ["done", { plan_id: "plan-1" }],
+        ]),
+      })
+    }
+    if (path === "/plan-1/revisions/rev-2/accept" && method === "POST") {
+      const accepted = makePlan(12)
+      accepted.review_due_week = null
+      accepted.active_revision = revision(2, "review", "active")
+      accepted.history = [
+        revision(2, "review", "active"),
+        revision(1, "initial", "superseded"),
+      ]
+      state.plan = accepted
+      return json(route, accepted)
+    }
+    return json(route, { detail: "Not found" }, 404)
+  })
+  return state
+}
+
+test("Create a plan: wizard, live progress, calendar", async ({ page }) => {
+  const state = await mockPlans(page, null)
+  await page.goto("/plan")
+  await expect(page.getByText("Build your plan")).toBeVisible()
+
+  await page.getByLabel("Race name").fill("City Half")
+  await page.getByLabel("Target time").fill("1:55:00")
+  await page.getByRole("button", { name: "Saturday" }).click()
+  await expect(page.getByText("4 days a week")).toBeVisible()
+  await page.getByLabel("Weight (kg)").fill("72")
+  await page.getByLabel("Height (cm)").fill("178")
+  await page.getByLabel("Birth year").fill("1990")
+  await page.getByRole("button", { name: "Create my plan" }).click()
+
+  await expect(page.getByTestId("plan-screen")).toBeVisible()
+  expect(state.created).toMatchObject({
+    run_days: [1, 3, 5, 6],
+    long_run_day: 6,
+    race: {
+      name: "City Half",
+      distance_m: 21097.5,
+      target_time_s: 6900,
+    },
+  })
+  // Weight and height went to the (real) athlete profile
+  await page.goto("/settings?tab=athlete")
+  await expect(page.getByLabel("Weight")).toHaveValue("72")
+
+  await page.goto("/plan")
+  const calendar = page.getByTestId("plan-calendar")
+  const current = calendar.locator("[data-current]")
+  await expect(current.getByText("This week")).toBeVisible()
+  await expect(current.getByText("Long run 14 km")).toBeVisible()
+  // Past weeks fold away
+  await expect(calendar.getByText("Long run 16 km")).toHaveCount(0)
+  await calendar.getByRole("button", { name: "Show 1 past week" }).click()
+  await expect(calendar.getByText("Long run 16 km")).toBeVisible()
+
+  await current.getByText("Tempo 3×8 min").click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByText("4:55/km")).toBeVisible()
+  await expect(dialog.getByText("warm up 10 minutes")).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  await page.getByRole("tab", { name: "Approach" }).click()
+  await expect(page.getByText("quality")).toHaveCSS("font-weight", "600")
+})
+
+test("Weekly review: proposal with a diff, accepted", async ({ page }) => {
+  await mockPlans(page, makePlan())
+  await page.goto("/plan")
+
+  const prompt = page.getByTestId("review-prompt")
+  await expect(
+    prompt.getByText(/is done: time for the weekly review/),
+  ).toBeVisible()
+  await prompt.getByLabel("How did it feel? (optional)").fill("Calf tight")
+  await prompt.getByRole("button", { name: "Review my week" }).click()
+
+  const proposal = page.getByTestId("plan-proposal")
+  await expect(proposal.getByText("Ease the long run")).toBeVisible()
+  await expect(proposal.getByText("→ Long run 12 km")).toBeVisible()
+  await proposal.getByRole("button", { name: "Accept changes" }).click()
+
+  await expect(page.getByText("The plan was updated")).toBeVisible()
+  await expect(proposal).toHaveCount(0)
+  await expect(
+    page
+      .getByTestId("plan-calendar")
+      .locator("[data-current]")
+      .getByText("Long run 12 km"),
+  ).toBeVisible()
+  await page.getByRole("tab", { name: "History" }).click()
+  await expect(
+    page.getByText("Sunday long run shortened to 12 km."),
+  ).toBeVisible()
+})

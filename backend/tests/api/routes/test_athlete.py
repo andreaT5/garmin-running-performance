@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -65,6 +66,7 @@ def test_profile_validation(client: TestClient, db: Session) -> None:
         assert client.put(API, headers=headers, json=payload).status_code == 422
 
 
+@pytest.mark.usefixtures("open_registration")
 def test_signup_creates_personal_tenant(client: TestClient, db: Session) -> None:
     email = random_email()
     r = client.post(
@@ -77,6 +79,7 @@ def test_signup_creates_personal_tenant(client: TestClient, db: Session) -> None
     assert tenant is not None and tenant.name == "Ada"
 
 
+@pytest.mark.usefixtures("open_registration")
 def test_admin_can_add_user_to_existing_tenant(
     client: TestClient, superuser_token_headers: dict[str, str], db: Session
 ) -> None:
@@ -111,6 +114,7 @@ def test_admin_can_add_user_to_existing_tenant(
     assert r.status_code == 400
 
 
+@pytest.mark.usefixtures("open_registration")
 def test_deleting_last_user_removes_tenant(
     client: TestClient, superuser_token_headers: dict[str, str], db: Session
 ) -> None:

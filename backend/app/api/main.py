@@ -7,6 +7,7 @@ from app.api.routes import (
     coach,
     goals,
     login,
+    plans,
     private,
     users,
     utils,
@@ -22,6 +23,7 @@ api_router.include_router(analytics.router)
 api_router.include_router(athlete.router)
 api_router.include_router(goals.router)
 api_router.include_router(coach.router)
+api_router.include_router(plans.router)
 
 
 if settings.FASTAPI_ENV == "development":

@@ -65,11 +65,16 @@ services:
       EMAILS_FROM_EMAIL: ${EMAILS_FROM_EMAIL}
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/app
       SENTRY_DSN: ${SENTRY_DSN:-}
-      # Optional AI coach: leave ANTHROPIC_API_KEY empty to keep it off
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      COACH_MODEL: ${COACH_MODEL:-claude-opus-5-5}
-      COACH_EFFORT: ${COACH_EFFORT:-medium}
+      # Only an administrator creates accounts unless this is true
+      USERS_OPEN_REGISTRATION: ${USERS_OPEN_REGISTRATION:-false}
+      # Optional AI coach and training plans: leave AI_API_KEY empty to keep
+      # them off. Any OpenAI-compatible provider works (default: Mistral).
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.mistral.ai/v1}
+      AI_MODEL: ${AI_MODEL:-mistral-small-2603}
+      AI_REASONING_EFFORT: ${AI_REASONING_EFFORT:-high}
       COACH_DAILY_MESSAGES: ${COACH_DAILY_MESSAGES:-40}
+      PLAN_DAILY_GENERATIONS: ${PLAN_DAILY_GENERATIONS:-10}
 
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/utils/health-check/"]

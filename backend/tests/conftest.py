@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, delete
 
+from app.ai import client as ai_client
 from app.core.config import settings
 from app.core.db import engine, init_db
 from app.main import app
@@ -23,6 +24,20 @@ def db() -> Generator[Session]:
         statement = delete(Tenant)
         session.execute(statement)
         session.commit()
+
+
+@pytest.fixture(autouse=True)
+def _reset_ai_capabilities() -> Generator[None]:
+    """Optional AI request features a fake provider rejected stay per test."""
+    ai_client._unsupported.clear()
+    yield
+    ai_client._unsupported.clear()
+
+
+@pytest.fixture
+def open_registration(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Self sign-up is closed by default; some tests need it open."""
+    monkeypatch.setattr(settings, "USERS_OPEN_REGISTRATION", True)
 
 
 @pytest.fixture(scope="module")

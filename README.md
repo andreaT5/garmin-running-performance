@@ -4,7 +4,7 @@
 [![Test Backend](../../actions/workflows/test-backend.yml/badge.svg)](../../actions/workflows/test-backend.yml)
 [![Playwright](../../actions/workflows/playwright.yml/badge.svg)](../../actions/workflows/playwright.yml)
 
-A training-analysis platform for runners. Upload Garmin **TCX** or **FIT** files, or your **whole Garmin account export**, and dig into every session like race-car telemetry: stacked channels on a shared axis, a synced crosshair across charts and map, drag-to-zoom sector analysis, run-vs-run overlays, long-term trends, fitness/fatigue modelling, personal records, race predictions, coaching insights and goals. An optional **AI coach** (Claude) reads your data and builds on those insights.
+A training-analysis platform for runners. Upload Garmin **TCX** or **FIT** files, or your **whole Garmin account export**, and dig into every session like race-car telemetry: stacked channels on a shared axis, a synced crosshair across charts and map, drag-to-zoom sector analysis, run-vs-run overlays, long-term trends, fitness/fatigue modelling, personal records, race predictions, coaching insights and goals. Optional AI features, an **AI coach** and **adaptive training plans** for a race, run on a low-cost model (Mistral Small 4 by default; any OpenAI-compatible API works).
 
 Multi-user and multi-tenant: every domain row carries a `tenant_id` and every query is scoped to it.
 
@@ -86,15 +86,30 @@ The two runs are aligned on distance:
 - HR zones based on % of max HR, heart-rate reserve or LTHR.
 - Saving the profile recalculates zones, load, workout types and insights for the whole history. An upload that moves the estimated thresholds triggers the same recalculation once, at the end of the batch.
 
+### Training plans (optional, AI)
+
+- Pick a race (an existing race goal, or a new one: distance, date, target time prefilled from your current prediction), the days of the week you can run, your long-run day and anything the coach should know. Every plan is tied to a race goal.
+- The AI designs a week-by-week calendar from the race, your availability, your last 8 weeks of training, your records and zones, and your **body**: weight and height (BMI), age and sex. Weight and height are required.
+- Deterministic guardrails come first and the model works inside them. They follow common coaching practice:
+  - weekly volume grows by at most 10%, or 8% with BMI ≥ 25 or age ≥ 50, and 6% with BMI ≥ 30 or age ≥ 60;
+  - a lighter week every 4 weeks, or every 3 with BMI ≥ 30 or age ≥ 50;
+  - a taper sized to the race distance, a cap on the long run, and one or two quality sessions a week (one for beginners or 2-3 running days);
+  - start volume and long run from what you actually ran recently.
+- Every answer is validated: right days, right dates, the race on race day, volume and long-run limits. Problems go back to the model to fix (up to 3 attempts); anything still off is shown as a warning.
+- **Weekly review**: once a week is over, the plan page asks for a review, with an optional note ("calf tight", "busy week ahead"). The AI compares what you ran with the plan and proposes changes to the coming weeks. The proposal shows the calendar diff, and nothing changes until you accept it. Missed sessions are not piled back on, and progression is measured from what you really ran.
+- **Change days**: rebuild the rest of the plan around new running days; days already past are kept.
+- The calendar shows each week's phase, planned and actual km, and every session as done, missed, today or upcoming, linked to the run that matched it. Plans are generated in the background: closing the page does not lose them.
+- The AI coach can read your plan to answer questions about it.
+
 ### AI coach (optional)
 
-- A chat page and a **debrief** on every run, powered by Claude (`claude-opus-5-5` by default). It is off unless the server has an `ANTHROPIC_API_KEY`; the rest of the app does not depend on it.
-- The coach answers from your data, not from generic advice: it calls read-only tools for the current fitness/fatigue/form and zones, the list of runs, one run's laps, splits and zones, weekly/monthly trends, the PMC history, records and race predictions, and goals. The UI shows which data it looked at.
+- A chat page and a **debrief** on every run. It is off unless the server has an `AI_API_KEY`; the rest of the app does not depend on it.
+- The coach answers from your data, not from generic advice: it calls read-only tools for your profile (age, weight, height, BMI), the current fitness/fatigue/form and zones, the list of runs, one run's laps, splits and zones, weekly/monthly trends, the PMC history, records and race predictions, goals and your training plan. The UI shows which data it looked at.
 - It builds on the rule-based insights below (confirming, prioritising and turning them into concrete sessions with paces and HR ranges from your own zones), answers in the language you write in, and stays within safety limits: no training through pain, no extreme dieting advice.
 - Tools run inside the athlete's tenant scope, so the model can only read that athlete's data. GPS tracks are never sent, only summaries.
 - Answers stream live (Server-Sent Events). Conversations are stored per user and tenant.
-- **Cost controls**: a per-user daily message limit (`COACH_DAILY_MESSAGES`, default 40), an effort setting (`COACH_EFFORT`, default `medium`), prompt caching of the stable prefix, and a cap of 8 tool rounds per answer.
-- **Robustness**: requests opt into Anthropic's server-side refusal fallback (`fallbacks: "default"`), so a false-positive safety decline is retried on a fallback model. Failed or declined turns are shown to the user but left out of the model's context. The history is append-only, which keeps the cache warm and the model's earlier reasoning valid.
+- **Cost controls**: per-user daily limits (`COACH_DAILY_MESSAGES`, default 40; `PLAN_DAILY_GENERATIONS`, default 10 plans and reviews), a cap of 8 tool rounds per answer, and an append-only history that providers can cache.
+- **Robustness**: failed, declined or cut-off turns are shown to the user but left out of the model's context. Optional request features a provider rejects (usage reports in streams, reasoning effort, strict JSON schemas) are dropped automatically, so switching provider needs no code change.
 
 ## Metrics
 
@@ -119,7 +134,7 @@ The two runs are aligned on distance:
 - Duplicates are detected from the file hash and the start time, so the same run as TCX and as FIT is imported once.
 - GPS, heart rate, cadence, power and laps are read when present. Runs without GPS (treadmill) still work.
 
-Activity files contain your GPS tracks. They stay in your own database and are never sent to third parties: the only outside requests are for map tiles, plus summaries without GPS sent to Anthropic, only if you use the optional AI coach.
+Activity files contain your GPS tracks. They stay in your own database and are never sent to third parties: the only outside requests are for map tiles, plus summaries without GPS and your body profile sent to the AI provider, only if the server enables the optional AI features.
 
 ## Stack
 
@@ -129,7 +144,7 @@ Built on the [Full Stack FastAPI Template](https://github.com/fastapi/full-stack
   - FastAPI, SQLModel, PostgreSQL and Alembic
   - analytics in NumPy as pure functions under `backend/app/analytics`, called by services in `backend/app/services`
   - TCX parsing with `defusedxml`; FIT parsing with Garmin's `garmin-fit-sdk`
-  - the optional AI coach on the Anthropic Python SDK (`backend/app/coach`): a streaming agentic loop with tenant-scoped tools
+  - the optional AI features on the `openai` SDK against any OpenAI-compatible API (`backend/app/ai`): the coach (`backend/app/coach`, a streaming agentic loop with tenant-scoped tools) and training plans (`backend/app/plans`, rule-based guardrails, prompts and background jobs)
   - JWT auth
 - **Frontend**:
   - React, TypeScript, Vite, TanStack Router/Query, Tailwind and shadcn/ui
@@ -137,13 +152,13 @@ Built on the [Full Stack FastAPI Template](https://github.com/fastapi/full-stack
   - ECharts for the charts (modular import, one instance per multi-lane view, connected groups for synced tooltips)
   - Leaflet for the map
   - zip.js to read Garmin exports in the browser, and a small FIT header reader to keep only runs
-- **Tests**: Pytest for analytics, FIT parsing, the API, the coach loop (with a scripted fake client) and tenant isolation (above 90% coverage). Playwright end-to-end tests cover upload, the Garmin export import, telemetry and the coach UI (with a mocked stream).
+- **Tests**: Pytest for analytics, FIT parsing, the API, the coach loop and plan generation (with a scripted fake model, plus the real SDK over a mocked transport), the plan guardrails and tenant isolation. Playwright end-to-end tests cover upload, the Garmin export import, telemetry, sign-up rules, and the coach and plan UIs (with mocked streams).
 - **Ops**: Docker Compose (Traefik, Postgres, Adminer, Mailpit); GitHub Actions for tests, end-to-end tests and an opt-in deploy.
 
 ### Multi-tenancy
 
-- Each user belongs to a `Tenant`. Signing up creates a personal tenant.
-- Every domain table stores `tenant_id` and `user_id`: activities, streams, laps, goals, athlete profile and coach conversations.
+- Each user belongs to a `Tenant`. A new user gets a personal tenant unless the admin adds them to an existing one.
+- Every domain table stores `tenant_id` and `user_id`: activities, streams, laps, goals, athlete profile, coach conversations and training plans.
 - API handlers receive a `TenantScope` and build every query through it. A row outside the scope returns **404**, not 403, so IDs from other tenants are not disclosed.
 - Deleting a user cascades to their data and removes the tenant once it is empty.
 
@@ -157,24 +172,48 @@ docker compose watch
 
 The first start builds the images; then a one-shot `prestart` service applies the database migrations and creates the first superuser before the backend starts. It runs on every start and does nothing when the database is already up to date.
 
-- App: http://localhost:8000. Log in with `FIRST_SUPERUSER` / `FIRST_SUPERUSER_PASSWORD` from `.env`, or sign up.
+- App: http://localhost:8000. Log in with `FIRST_SUPERUSER` / `FIRST_SUPERUSER_PASSWORD` from `.env`.
 - API docs: http://localhost:8000/docs
 - Adminer: http://localhost:8080. Mailpit: http://localhost:8025
 
 For local development without Docker (FastAPI and the Vite dev server), see [development.md](./development.md).
 
-### AI coach
+### Accounts
+
+Self sign-up is **closed**: the sign-up page redirects to the login page and `POST /users/signup` answers 403. The admin (the first superuser) creates accounts on the **Admin** page and hands out the passwords; users can change them under Settings. To reopen sign-up, set `USERS_OPEN_REGISTRATION=true`.
+
+### AI features (coach and training plans)
 
 Set these in `.env` (Docker Compose) or as environment variables / secrets of the deployment, then restart the backend:
 
 ```bash
-ANTHROPIC_API_KEY=sk-ant-...        # enables the coach; leave empty to keep it off
-COACH_MODEL=claude-opus-5-5         # optional
-COACH_EFFORT=medium                 # optional: low | medium | high | xhigh | max
-COACH_DAILY_MESSAGES=40             # optional: per-user messages per 24 h
+AI_API_KEY=...                      # enables the coach and plans; leave empty to keep them off
+AI_BASE_URL=https://api.mistral.ai/v1   # optional: any OpenAI-compatible endpoint
+AI_MODEL=mistral-small-2603         # optional
+AI_REASONING_EFFORT=high            # optional: used for plans; "none" turns it off
+COACH_DAILY_MESSAGES=40             # optional: per-user coach messages per 24 h
+PLAN_DAILY_GENERATIONS=10           # optional: per-user plans and reviews per 24 h
 ```
 
-Create a key in the [Claude Console](https://platform.claude.com/). The server keeps the key: it never reaches the browser.
+The server keeps the key: it never reaches the browser.
+
+**Default model: Mistral Small 4** (`mistral-small-2603`). It costs $0.15 per million input tokens and $0.60 per million output tokens ([pricing](https://mistral.ai/pricing#api-pricing)), has a 256K context, and supports tool calls, strict JSON-schema output and adjustable reasoning, which is everything the app uses. Mistral is an EU company, which suits health data. As a rough guide, one plan (about 10K tokens in, 10-20K out with reasoning) costs 1-2 cents, a weekly review about 1 cent, and a coach message a fraction of a cent.
+
+To set it up:
+
+1. Create a key in the [Mistral console](https://console.mistral.ai/). The API needs a pay-as-you-go plan; set a monthly spending limit there.
+2. In the console's privacy settings, turn off **Anonymous improvement data** so your requests are not used for training.
+
+Other providers work by changing three variables, for example:
+
+| Provider | `AI_BASE_URL` | `AI_MODEL` |
+|---|---|---|
+| OpenAI | `https://api.openai.com/v1` | e.g. `gpt-4o-mini` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | e.g. `gemini-2.5-flash-lite` |
+| DeepSeek | `https://api.deepseek.com` | e.g. `deepseek-chat` |
+| OpenRouter | `https://openrouter.ai/api/v1` | any listed model |
+
+Check each provider's data policy before sending training and body data: some free tiers train on requests, and some providers store data outside the EU.
 
 ### Map tiles
 
@@ -202,7 +241,7 @@ cd frontend && bunx playwright test
 - **FastAPI Cloud**: see [deployment.md](./deployment.md). The `Deploy` workflow only runs when the repository variable `DEPLOY_ENABLED` is `true`, so pushing to `main` does nothing until the cloud app and its secrets are configured.
 - **Self-hosted with Docker Compose and Traefik**: see [deployment-docker-compose.md](./deployment-docker-compose.md).
 
-Before any deployment, change `SECRET_KEY`, `POSTGRES_PASSWORD` and `FIRST_SUPERUSER_PASSWORD`. To enable the AI coach, add `ANTHROPIC_API_KEY` as a secret of the deployment (see [AI coach](#ai-coach)).
+Before any deployment, change `SECRET_KEY`, `POSTGRES_PASSWORD` and `FIRST_SUPERUSER_PASSWORD`. To enable the AI coach and training plans, add `AI_API_KEY` as a secret of the deployment (see [AI features](#ai-features-coach-and-training-plans)).
 
 ## License
 

@@ -61,19 +61,28 @@ class Settings(BaseSettings):
     def emails_enabled(self) -> bool:
         return bool(self.SMTP_HOST and self.EMAILS_FROM_EMAIL)
 
-    # Optional AI coach (Claude). Disabled unless an API key is configured.
-    ANTHROPIC_API_KEY: str | None = None
-    COACH_MODEL: str = "claude-opus-5-5"
-    # Effort is Claude's thinking budget knob: low | medium | high | xhigh | max
-    COACH_EFFORT: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
-    COACH_MAX_TOKENS: int = 32000
-    # Per-user cost guard: user messages per rolling 24 h.
+    # Accounts are created by an administrator; set true to allow self sign-up.
+    USERS_OPEN_REGISTRATION: bool = False
+
+    # Optional AI features (coach chat, training plans). Any OpenAI-compatible
+    # Chat Completions API works; the default is Mistral AI (EU) with Mistral
+    # Small 4. Disabled unless an API key is configured.
+    AI_API_KEY: str | None = None
+    AI_BASE_URL: str = "https://api.mistral.ai/v1"
+    AI_MODEL: str = "mistral-small-2603"
+    # Reasoning effort for plan generation and weekly reviews, passed through as
+    # `reasoning_effort` (Mistral: none | low | medium | high). "none" disables it.
+    AI_REASONING_EFFORT: str = "high"
+    AI_CHAT_MAX_TOKENS: int = 4096
+    AI_PLAN_MAX_TOKENS: int = 32000
+    # Per-user cost guards over a rolling 24 h
     COACH_DAILY_MESSAGES: int = 40
+    PLAN_DAILY_GENERATIONS: int = 10
 
     @computed_field  # type: ignore[prop-decorator]
     @property
-    def coach_enabled(self) -> bool:
-        return bool(self.ANTHROPIC_API_KEY)
+    def ai_enabled(self) -> bool:
+        return bool(self.AI_API_KEY)
 
     EMAIL_TEST_USER: EmailStr = "test@example.com"
     FIRST_SUPERUSER: EmailStr

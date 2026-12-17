@@ -1,5 +1,6 @@
 import {
   Activity,
+  CalendarDays,
   GitCompareArrows,
   Home,
   Sparkles,
@@ -27,6 +28,7 @@ const baseItems: Item[] = [
   { icon: TrendingUp, title: "Trends", path: "/trends" },
   { icon: Trophy, title: "Records", path: "/records" },
   { icon: Target, title: "Goals", path: "/goals" },
+  { icon: CalendarDays, title: "Plan", path: "/plan" },
   { icon: GitCompareArrows, title: "Compare", path: "/compare" },
   { icon: Sparkles, title: "Coach", path: "/coach" },
 ]

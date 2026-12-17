@@ -792,11 +792,11 @@ class CoachThread(SQLModel, table=True):
 
 
 class CoachMessage(SQLModel, table=True):
-    """One Messages-API turn of a coach thread.
+    """One step of a coach thread (athlete message, model reply, tool results).
 
-    ``api_content`` holds the exact content blocks sent to / received from
-    the model (thinking signatures, tool calls and results included) and is
-    replayed verbatim, so the history stays append-only. Rows with
+    ``api_content`` holds the Chat Completions messages exactly as sent to /
+    received from the model (tool calls and results included) and is replayed
+    verbatim, so the history stays append-only. Rows with
     ``api_content = None`` are display-only (failed or refused turns).
     """
 
@@ -814,7 +814,7 @@ class CoachMessage(SQLModel, table=True):
         foreign_key="user.id", nullable=False, ondelete="CASCADE", index=True
     )
     seq: int
-    role: str = Field(max_length=16)  # "user" | "assistant"
+    role: str = Field(max_length=16)  # "user" | "assistant" | "tool"
     visible: bool = False
     text: str | None = None
     # none_as_null: Python None must be SQL NULL (not JSON 'null') so that
@@ -868,9 +868,310 @@ class CoachMessageIn(SQLModel):
 
 class CoachStatus(SQLModel):
     enabled: bool
+    provider: str | None = None
     model: str | None = None
     daily_limit: int
     used_today: int
+
+
+# ---------------------------------------------------------------------------
+# Training plans (AI-generated, tied to a race goal, reviewed weekly)
+# ---------------------------------------------------------------------------
+
+PlanPhase = Literal["base", "build", "peak", "taper", "race", "recovery"]
+PlanWorkoutType = Literal["easy", "recovery", "long", "tempo", "intervals", "race"]
+PlanStatus = Literal["active", "archived"]
+PlanRevisionKind = Literal["initial", "review", "regenerate"]
+PlanRevisionStatus = Literal["active", "proposed", "superseded", "rejected"]
+PlanWorkoutStatus = Literal["done", "missed", "today", "upcoming"]
+
+
+class PlanWorkout(SQLModel):
+    date: date
+    type: PlanWorkoutType
+    title: str
+    description: str = ""
+    distance_km: float | None = None
+    duration_min: float | None = None
+    target_pace: str | None = None
+    target_hr: str | None = None
+    key: bool = False
+
+
+class PlanWeek(SQLModel):
+    index: int
+    start_date: date
+    phase: PlanPhase
+    focus: str = ""
+    planned_km: float = 0
+    workouts: list[PlanWorkout] = []
+
+
+class TrainingPlan(SQLModel, table=True):
+    __tablename__ = "training_plan"
+    __table_args__ = (Index("ix_training_plan_owner_status", "user_id", "status"),)
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenant.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    user_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE"
+    )
+    # Every plan serves one race goal; deleting the goal deletes the plan.
+    goal_id: uuid.UUID = Field(
+        foreign_key="goal.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    title: str = Field(max_length=200)
+    status: str = Field(default="active", max_length=16)
+    race_name: str = Field(max_length=255)
+    race_distance_m: float
+    race_date: date
+    target_time_s: float | None = None
+    start_date: date
+    days_per_week: int
+    run_days: list[int] = Field(sa_column=Column(JSONB, nullable=False))
+    long_run_day: int | None = None
+    notes: str | None = Field(default=None, max_length=1000)
+    language: str = Field(default="en", max_length=16)
+    summary: str = ""
+    # Monday of the last week a weekly review was generated for
+    last_review_week: date | None = None
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+    updated_at: datetime = Field(default_factory=get_datetime_utc)
+
+
+class PlanRevision(SQLModel, table=True):
+    """One version of a plan's calendar: the active one, or a proposal."""
+
+    __tablename__ = "plan_revision"
+    __table_args__ = (Index("ix_plan_revision_plan_number", "plan_id", "number"),)
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    plan_id: uuid.UUID = Field(
+        foreign_key="training_plan.id", nullable=False, ondelete="CASCADE"
+    )
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenant.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    user_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    number: int
+    kind: str = Field(max_length=16)
+    status: str = Field(max_length=16)
+    # Initial / regenerated plan: the approach. Weekly review: the assessment.
+    summary: str = ""
+    changes: list[str] = Field(default_factory=list, sa_column=Column(JSONB))
+    warnings: list[str] = Field(default_factory=list, sa_column=Column(JSONB))
+    weeks: list[dict[str, Any]] = Field(sa_column=Column(JSONB, nullable=False))
+    review_week_start: date | None = None
+    athlete_note: str | None = Field(default=None, max_length=1000)
+    model: str | None = Field(default=None, max_length=64)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+
+
+class PlanJob(SQLModel, table=True):
+    """A plan generation or review request: per-user lock, quota and usage."""
+
+    __tablename__ = "plan_job"
+    __table_args__ = (Index("ix_plan_job_owner_created", "user_id", "created_at"),)
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    tenant_id: uuid.UUID = Field(
+        foreign_key="tenant.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    user_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE"
+    )
+    plan_id: uuid.UUID | None = Field(
+        default=None, foreign_key="training_plan.id", ondelete="SET NULL"
+    )
+    kind: str = Field(max_length=16)  # create | review | regenerate
+    status: str = Field(default="running", max_length=16)  # running | done | error
+    stage: str | None = Field(default=None, max_length=32)
+    weeks_done: int = 0
+    weeks_total: int = 0
+    error: str | None = Field(default=None, max_length=500)
+    model: str | None = Field(default=None, max_length=64)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+    finished_at: datetime | None = None
+
+
+class RaceIn(SQLModel):
+    name: str = Field(min_length=1, max_length=200)
+    distance_m: float = Field(ge=1000, le=100_000)
+    date: date
+    target_time_s: float = Field(gt=0)
+
+
+class PlanCreate(SQLModel):
+    """Either an existing race goal (``goal_id``) or a new race (``race``)."""
+
+    goal_id: uuid.UUID | None = None
+    race: RaceIn | None = None
+    run_days: list[int] = Field(min_length=2, max_length=7)
+    long_run_day: int | None = Field(default=None, ge=0, le=6)
+    notes: str | None = Field(default=None, max_length=1000)
+    language: str = Field(default="en", max_length=16)
+
+    @model_validator(mode="after")
+    def _check(self) -> PlanCreate:
+        if (self.goal_id is None) == (self.race is None):
+            raise ValueError("Give either goal_id or race")
+        if any(d < 0 or d > 6 for d in self.run_days):
+            raise ValueError("run_days are weekdays 0 (Monday) to 6 (Sunday)")
+        if len(set(self.run_days)) != len(self.run_days):
+            raise ValueError("run_days must not repeat")
+        if self.long_run_day is not None and self.long_run_day not in self.run_days:
+            raise ValueError("long_run_day must be one of run_days")
+        return self
+
+
+class PlanRegenerateIn(SQLModel):
+    run_days: list[int] | None = Field(default=None, min_length=2, max_length=7)
+    long_run_day: int | None = Field(default=None, ge=0, le=6)
+    notes: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def _check(self) -> PlanRegenerateIn:
+        if self.run_days is not None:
+            if any(d < 0 or d > 6 for d in self.run_days):
+                raise ValueError("run_days are weekdays 0 (Monday) to 6 (Sunday)")
+            if len(set(self.run_days)) != len(self.run_days):
+                raise ValueError("run_days must not repeat")
+        return self
+
+
+class PlanReviewIn(SQLModel):
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class PlanUpdate(SQLModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    status: PlanStatus | None = None
+
+
+class PlanActivityRef(SQLModel):
+    id: uuid.UUID
+    name: str
+    workout_type: str | None = None
+    distance_m: float
+    moving_time_s: float
+
+
+class PlanWorkoutView(PlanWorkout):
+    status: PlanWorkoutStatus
+    activities: list[PlanActivityRef] = []
+
+
+class PlanWeekView(SQLModel):
+    index: int
+    start_date: date
+    end_date: date
+    phase: PlanPhase
+    focus: str
+    planned_km: float
+    actual_km: float
+    is_current: bool
+    workouts: list[PlanWorkoutView]
+    # Runs in this week on days without a planned workout
+    extra_activities: list[PlanActivityRef] = []
+
+
+class PlanChange(SQLModel):
+    date: date
+    kind: Literal["added", "removed", "changed"]
+    before: PlanWorkout | None = None
+    after: PlanWorkout | None = None
+
+
+class PlanRevisionPublic(SQLModel):
+    id: uuid.UUID
+    number: int
+    kind: PlanRevisionKind
+    status: PlanRevisionStatus
+    summary: str
+    changes: list[str]
+    warnings: list[str]
+    review_week_start: date | None = None
+    athlete_note: str | None = None
+    model: str | None = None
+    created_at: datetime
+
+
+class PlanProposal(PlanRevisionPublic):
+    diff: list[PlanChange]
+
+
+class PlanCompliance(SQLModel):
+    planned_sessions: int
+    done_sessions: int
+    planned_km: float
+    actual_km: float
+
+
+class PlanSummary(SQLModel):
+    id: uuid.UUID
+    title: str
+    status: PlanStatus
+    goal_id: uuid.UUID
+    race_name: str
+    race_distance_m: float
+    race_date: date
+    target_time_s: float | None = None
+    start_date: date
+    created_at: datetime
+
+
+class PlansPublic(SQLModel):
+    data: list[PlanSummary]
+    count: int
+
+
+class PlanDetail(PlanSummary):
+    days_per_week: int
+    run_days: list[int]
+    long_run_day: int | None = None
+    notes: str | None = None
+    language: str
+    summary: str
+    weeks: list[PlanWeekView]
+    active_revision: PlanRevisionPublic
+    proposal: PlanProposal | None = None
+    history: list[PlanRevisionPublic]
+    compliance: PlanCompliance
+    review_due_week: date | None = None
+    predicted_time_s: float | None = None
+
+
+PlanJobKind = Literal["create", "review", "regenerate"]
+PlanJobState = Literal["running", "done", "error"]
+
+
+class PlanJobPublic(SQLModel):
+    id: uuid.UUID
+    kind: PlanJobKind
+    status: PlanJobState
+    stage: str | None = None
+    weeks_done: int = 0
+    weeks_total: int = 0
+    plan_id: uuid.UUID | None = None
+    error: str | None = None
+    created_at: datetime
+
+
+class PlanStatusPublic(SQLModel):
+    enabled: bool
+    provider: str | None = None
+    model: str | None = None
+    daily_limit: int
+    used_today: int
+    running_job: PlanJobPublic | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -881,6 +1182,10 @@ class CoachStatus(SQLModel):
 # Generic message
 class Message(SQLModel):
     message: str
+
+
+class PublicConfig(SQLModel):
+    open_registration: bool
 
 
 # JSON payload containing access token

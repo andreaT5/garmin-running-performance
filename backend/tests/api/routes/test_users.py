@@ -1,6 +1,7 @@
 import uuid
 from unittest.mock import patch
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -316,6 +317,26 @@ def test_update_password_me_same_password_error(
     )
 
 
+def test_signup_is_closed_by_default(client: TestClient, db: Session) -> None:
+    email = random_email()
+    r = client.post(
+        f"{settings.API_V1_STR}/users/signup",
+        json={"email": email, "password": random_lower_string()},
+    )
+    assert r.status_code == 403
+    assert "administrator" in r.json()["detail"]
+    assert db.exec(select(User).where(User.email == email)).first() is None
+    r = client.get(f"{settings.API_V1_STR}/utils/config/")
+    assert r.status_code == 200 and r.json() == {"open_registration": False}
+
+
+@pytest.mark.usefixtures("open_registration")
+def test_open_registration_is_advertised(client: TestClient) -> None:
+    r = client.get(f"{settings.API_V1_STR}/utils/config/")
+    assert r.json() == {"open_registration": True}
+
+
+@pytest.mark.usefixtures("open_registration")
 def test_register_user(client: TestClient, db: Session) -> None:
     username = random_email()
     password = random_lower_string()
@@ -339,6 +360,7 @@ def test_register_user(client: TestClient, db: Session) -> None:
     assert verified
 
 
+@pytest.mark.usefixtures("open_registration")
 def test_register_user_already_exists_error(client: TestClient) -> None:
     password = random_lower_string()
     full_name = random_lower_string()
