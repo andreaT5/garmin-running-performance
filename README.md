@@ -155,6 +155,8 @@ The committed `.env` holds development placeholders. Replace every `changethis` 
 docker compose watch
 ```
 
+The first start builds the images; then a one-shot `prestart` service applies the database migrations and creates the first superuser before the backend starts. It runs on every start and does nothing when the database is already up to date.
+
 - App: http://localhost:8000. Log in with `FIRST_SUPERUSER` / `FIRST_SUPERUSER_PASSWORD` from `.env`, or sign up.
 - API docs: http://localhost:8000/docs
 - Adminer: http://localhost:8080. Mailpit: http://localhost:8025

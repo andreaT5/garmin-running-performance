@@ -52,9 +52,10 @@ To use an authenticated email provider, also set `SMTP_PASSWORD`.
 ```bash
 cd /root/code/app/
 docker compose -f compose.yml -f compose.deploy.yml build
-docker compose -f compose.yml -f compose.deploy.yml run --rm backend bash scripts/prestart.sh
 docker compose -f compose.yml -f compose.deploy.yml up -d
 ```
+
+On every start, the one-shot `prestart` service applies the database migrations and creates the first superuser; the backend starts only after it has completed successfully.
 
 The `compose.deploy.yml` file adds HTTPS and automatic certificate handling to the shared `compose.yml` configuration. Explicitly listing both files excludes the local settings from `compose.override.yml`.
 

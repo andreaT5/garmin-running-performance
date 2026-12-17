@@ -52,7 +52,9 @@ services:
       db:
         condition: service_healthy
         restart: true
-    environment:
+      prestart:
+        condition: service_completed_successfully
+    environment: &backend-env
       PROJECT_NAME: ${PROJECT_NAME:?Variable not set}
       SECRET_KEY: ${SECRET_KEY:?Variable not set}
       FIRST_SUPERUSER: ${FIRST_SUPERUSER:?Variable not set}
@@ -88,6 +90,19 @@ services:
       # Route HTTP traffic for this domain
       - traefik.http.routers.backend-http.rule=Host(`${DOMAIN:-localhost}`)
       - traefik.http.routers.backend-http.entrypoints=http
+
+  # One-shot: applies the database migrations and creates the first superuser,
+  # then exits. The backend starts only after it has completed successfully.
+  prestart:
+    image: backend:latest
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    command: bash scripts/prestart.sh
+    environment: *backend-env
 
 volumes:
   app-db-data:

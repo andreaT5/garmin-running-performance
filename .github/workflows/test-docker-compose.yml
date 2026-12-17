@@ -20,10 +20,16 @@ jobs:
           persist-credentials: false
       - run: docker compose build
       - run: docker compose down -v --remove-orphans
-      - run: docker compose run --rm backend bash scripts/prestart.sh
+      # No manual migration step: the prestart service must do it on its own
       - run: docker compose up -d --wait backend adminer
       - name: Test backend is up
         run: curl http://localhost:8000/api/v1/utils/health-check
+      - name: Test migrations ran on startup
+        run: |
+          docker compose exec -T db psql -U postgres -d app -v ON_ERROR_STOP=1 -c 'select count(*) from "user"'
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8000/api/v1/login/access-token -d 'username=nobody@example.com&password=wrongpassword')
+          echo "login with a wrong password returned $code"
+          test "$code" = 400
       - name: Test frontend is up
         run: curl http://localhost:8000
       - run: docker compose down -v --remove-orphans
