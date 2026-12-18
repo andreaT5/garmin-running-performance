@@ -931,6 +931,10 @@ class PlanWeek(SQLModel):
 
 # How hard the plan builds: the athlete's choice (see app.plans.rules)
 PlanAmbition = Literal["steady", "balanced", "ambitious"]
+# A plan can be shared with a running partner (another user, possibly in
+# another tenant) who accepted an invitation: see app.plans.pair
+PlanRole = Literal["owner", "partner"]
+PlanPartnerStatus = Literal["invited", "active"]
 
 
 class TrainingPlan(SQLModel, table=True):
@@ -962,6 +966,16 @@ class TrainingPlan(SQLModel, table=True):
     notes: str | None = Field(default=None, max_length=1000)
     language: str = Field(default="en", max_length=16)
     summary: str = ""
+    # Running partner: invited, then active once they accept (from that day
+    # the plan is built for the weaker of the two)
+    partner_user_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL", index=True
+    )
+    partner_status: str | None = Field(default=None, max_length=16)
+    partner_since: date | None = None
+    # The partner sees the plan's history from this revision (the rebuild
+    # made when they joined); what came before was written for the owner
+    partner_first_revision: int | None = None
     # Monday of the last week a weekly review was generated for
     last_review_week: date | None = None
     created_at: datetime = Field(default_factory=get_datetime_utc)
@@ -994,6 +1008,14 @@ class PlanRevision(SQLModel, table=True):
     weeks: list[dict[str, Any]] = Field(sa_column=Column(JSONB, nullable=False))
     review_week_start: date | None = None
     athlete_note: str | None = Field(default=None, max_length=1000)
+    # Shared plans: who accepted the proposal (user ids; it applies when
+    # every member has), the settings a rebuild applies with it, and the
+    # partner whose paces the workouts were written for
+    approvals: list[str] = Field(default_factory=list, sa_column=Column(JSONB))
+    settings: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
+    pace_user_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
     model: str | None = Field(default=None, max_length=64)
     input_tokens: int = 0
     output_tokens: int = 0
@@ -1096,6 +1118,8 @@ class PlanActivityRef(SQLModel):
 class PlanWorkoutView(PlanWorkout):
     status: PlanWorkoutStatus
     activities: list[PlanActivityRef] = []
+    # Shared plans: whether the partner ran that day (not what they ran)
+    partner_status: PlanWorkoutStatus | None = None
 
 
 class PlanWeekView(SQLModel):
@@ -1135,6 +1159,10 @@ class PlanRevisionPublic(SQLModel):
 
 class PlanProposal(PlanRevisionPublic):
     diff: list[PlanChange]
+    # Shared plans: both partners accept before it applies
+    approved_by_me: bool = False
+    approved_by_partner: bool = False
+    waiting_for: str | None = None
 
 
 class PlanCompliance(SQLModel):
@@ -1155,10 +1183,42 @@ class PlanSummary(SQLModel):
     target_time_s: float | None = None
     start_date: date
     created_at: datetime
+    role: PlanRole = "owner"
 
 
 class PlansPublic(SQLModel):
     data: list[PlanSummary]
+    count: int
+
+
+class PlanPartnerPublic(SQLModel):
+    """The other person on a shared plan, as the viewer sees them."""
+
+    name: str
+    status: PlanPartnerStatus
+    role: PlanRole  # the other person's role: the owner, or the partner
+    done_sessions: int = 0
+    planned_sessions: int = 0
+
+
+class PlanPartnerIn(SQLModel):
+    email: EmailStr = Field(max_length=255)
+
+
+class PlanInvitation(SQLModel):
+    plan_id: uuid.UUID
+    title: str
+    owner_name: str
+    race_name: str
+    race_distance_m: float
+    race_date: date
+    run_days: list[int]
+    long_run_day: int | None = None
+    ambition: PlanAmbition
+
+
+class PlanInvitationsPublic(SQLModel):
+    data: list[PlanInvitation]
     count: int
 
 
@@ -1177,6 +1237,10 @@ class PlanDetail(PlanSummary):
     compliance: PlanCompliance
     review_due_week: date | None = None
     predicted_time_s: float | None = None
+    partner: PlanPartnerPublic | None = None
+    # Shared plans: tempo and interval paces scaled to the viewer's fitness
+    # (their predicted race time against the partner the paces were set for)
+    pace_factor: float | None = None
 
 
 PlanJobKind = Literal["create", "review", "regenerate"]

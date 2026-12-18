@@ -17,13 +17,13 @@ import queue
 import re
 import threading
 import uuid
-from collections.abc import Callable, Generator, Iterator
-from dataclasses import dataclass, field
+from collections.abc import Callable, Generator, Iterator, Sequence
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta, tzinfo
 from typing import Any, cast
 
 from pydantic import BaseModel, ValidationError
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.ai.client import (
     JSON_SCHEMA,
@@ -42,7 +42,7 @@ from app.models import (
     TrainingPlan,
     get_datetime_utc,
 )
-from app.plans import context
+from app.plans import context, pair
 from app.plans.prompt import PLAN_SYSTEM_PROMPT, REVIEW_SYSTEM_PROMPT
 from app.plans.rules import (
     DAY_NAMES,
@@ -58,6 +58,8 @@ from app.plans.rules import (
     finalize,
     merge_from,
     monday,
+    weakest_history,
+    weakest_runs,
     weeks_from_json,
     weeks_to_json,
     workout_km,
@@ -97,6 +99,41 @@ class CreateSpec:
     start_date: date
     ambition: Ambition = "balanced"
 
+
+@dataclass
+class PlanSettings:
+    """What the athletes chose: days, long-run day, ambition, notes."""
+
+    run_days: list[int]
+    long_run_day: int | None
+    ambition: Ambition
+    notes: str | None
+
+    @classmethod
+    def of(cls, plan: TrainingPlan) -> PlanSettings:
+        return cls(
+            run_days=list(plan.run_days),
+            long_run_day=plan.long_run_day,
+            ambition=cast(Ambition, plan.ambition),
+            notes=plan.notes,
+        )
+
+    def apply(self, plan: TrainingPlan) -> None:
+        plan.run_days, plan.days_per_week = sorted(self.run_days), len(self.run_days)
+        plan.long_run_day, plan.ambition = self.long_run_day, self.ambition
+        plan.notes = self.notes
+
+
+JOIN_REQUEST = (
+    "A running partner just joined this plan: rebuild the remaining weeks for"
+    " both athletes. The guidance and the calendar targets are now the weaker"
+    " of the two; follow them and keep the race."
+)
+REGENERATE_REQUEST = (
+    "The athlete changed their availability or notes: rebuild the remaining"
+    " weeks around the new availability, keeping the same race and the"
+    " progression so far."
+)
 
 STAGES = {
     "reading": "Reading your training history",
@@ -249,7 +286,7 @@ def _ask[DraftT: BaseModel](
 
 def _guidance(
     session: Session,
-    scope: TenantScope,
+    athletes: Sequence[TenantScope],
     tz: tzinfo,
     *,
     start: date,
@@ -257,43 +294,60 @@ def _guidance(
     race_distance_m: float,
     run_days: list[int],
     long_run_day: int | None,
-    records: Any,
     ambition: Ambition = "balanced",
 ) -> Guidance:
-    profile = get_profile(session, scope)
+    """The skeleton for one athlete, or for partners: built from the weakest
+    of their histories, the highest BMI, the oldest age, the slowest pace."""
+    profiles = [p for p in (get_profile(session, a) for a in athletes) if p]
+    bodies = [p for p in profiles if p.weight_kg and p.height_cm]
+    body = max(
+        bodies,
+        key=lambda p: (p.weight_kg or 0) / ((p.height_cm or 1) / 100) ** 2,
+        default=None,
+    )
+    births = [p.birth_year for p in profiles if p.birth_year]
+    speeds = [
+        s
+        for s in (
+            context.easy_speed(context.load_records(session, a, tz)) for a in athletes
+        )
+        if s
+    ]
     return build_guidance(
         start=start,
         race_date=race_date,
         race_distance_m=race_distance_m,
         run_days=run_days,
         long_run_day=long_run_day,
-        history=context.history_before(session, scope, tz, start),
-        weight_kg=profile.weight_kg if profile else None,
-        height_cm=profile.height_cm if profile else None,
-        birth_year=profile.birth_year if profile else None,
-        easy_speed_mps=context.easy_speed(records),
+        history=weakest_history(
+            [context.history_before(session, a, tz, start) for a in athletes]
+        ),
+        weight_kg=body.weight_kg if body else None,
+        height_cm=body.height_cm if body else None,
+        birth_year=min(births, default=None),
+        easy_speed_mps=min(speeds, default=None),
         ambition=ambition,
+        shared=len(athletes) > 1,
     )
 
 
 def _plan_guidance(
     session: Session,
-    scope: TenantScope,
+    people: Sequence[pair.Member],
     tz: tzinfo,
     plan: TrainingPlan,
-    records: Any,
+    settings: PlanSettings,
 ) -> Guidance:
     return _guidance(
         session,
-        scope,
+        [m.scope for m in people],
         tz,
         start=plan.start_date,
         race_date=plan.race_date,
         race_distance_m=plan.race_distance_m,
-        run_days=plan.run_days,
-        long_run_day=plan.long_run_day,
-        records=records,
-        ambition=cast(Ambition, plan.ambition),
+        run_days=settings.run_days,
+        long_run_day=settings.long_run_day,
+        ambition=settings.ambition,
     )
 
 
@@ -322,17 +376,15 @@ def create_plan(
     spec: CreateSpec,
 ) -> Generator[PlanEvent, None, uuid.UUID]:
     yield _status("reading")
-    records = context.load_records(session, scope, tz)
     g = _guidance(
         session,
-        scope,
+        [scope],
         tz,
         start=spec.start_date,
         race_date=spec.race_date,
         race_distance_m=spec.race_distance_m,
         run_days=spec.run_days,
         long_run_day=spec.long_run_day,
-        records=records,
         ambition=spec.ambition,
     )
     predicted = context.predicted_time(session, scope, tz, spec.race_distance_m)
@@ -382,12 +434,8 @@ def create_plan(
         session.add(goal)
         session.flush()
         goal_id = goal.id
-    # One active plan at a time
-    for old in session.exec(
-        scope.select(TrainingPlan).where(TrainingPlan.status == "active")
-    ).all():
-        old.status = "archived"
-        session.add(old)
+    # One active plan at a time: the athlete's own, or one shared with them
+    _leave_active_plans(session, scope)
     plan = TrainingPlan(
         tenant_id=scope.tenant_id,
         user_id=scope.user_id,
@@ -429,12 +477,35 @@ def create_plan(
     return plan.id
 
 
+def _leave_active_plans(session: Session, scope: TenantScope) -> None:
+    """Archive the athlete's active plan and leave any plan shared with them."""
+    for old in session.exec(
+        scope.select(TrainingPlan).where(TrainingPlan.status == "active")
+    ).all():
+        old.status = "archived"
+        session.add(old)
+    for shared in session.exec(
+        select(TrainingPlan).where(
+            TrainingPlan.partner_user_id == scope.user_id,
+            TrainingPlan.partner_status == "active",
+        )
+    ).all():
+        clear_partner(shared)
+        session.add(shared)
+
+
+def clear_partner(plan: TrainingPlan) -> None:
+    plan.partner_user_id = plan.partner_status = None
+    plan.partner_since = plan.partner_first_revision = None
+
+
 def _rest_of_plan(
     session: Session,
-    scope: TenantScope,
+    people: Sequence[pair.Member],
     tz: tzinfo,
     plan: TrainingPlan,
-) -> tuple[date, int, list[Any], Any, Guidance]:
+    settings: PlanSettings,
+) -> tuple[date, int, list[Any], Guidance]:
     today = datetime.now(tz).date()
     if today > plan.race_date:
         raise PlanError("This plan is over: the race date has passed.")
@@ -444,18 +515,23 @@ def _rest_of_plan(
         (w.index for w in weeks if w.start_date <= today < w.start_date + timedelta(7)),
         weeks[0].index if weeks else 1,
     )
-    records = context.load_records(session, scope, tz)
-    g = _plan_guidance(session, scope, tz, plan, records)
-    return today, current, weeks, records, g
+    g = _plan_guidance(session, people, tz, plan, settings)
+    return today, current, weeks, g
 
 
 def _previous_km(
-    weeks: list[Any], acts: list[Any], tz: tzinfo, current: int, g: Guidance
+    weeks: list[Any],
+    acts: list[Any],
+    tz: tzinfo,
+    current: int,
+    g: Guidance,
+    since: date | None = None,
 ) -> list[float]:
     """Volume each past week counts for in the progression check.
 
     What was actually run, but at least 70% of what was planned: a week with
-    unrecorded runs should not force the plan back to zero.
+    unrecorded runs should not force the plan back to zero. Only for weeks
+    the athlete followed the plan (a partner: from the week they joined).
     """
     out = []
     for w in weeks:
@@ -466,18 +542,24 @@ def _previous_km(
             for a in acts
             if w.start_date <= analytics.local_date(a, tz) < w.start_date + timedelta(7)
         )
-        out.append(max(ran, 0.7 * w.planned_km))
+        following = since is None or w.start_date >= monday(since)
+        out.append(max(ran, 0.7 * w.planned_km) if following else ran)
     return out
 
 
 def _done_runs(
-    weeks: list[Any], acts: list[Any], tz: tzinfo, today: date, g: Guidance
+    weeks: list[Any],
+    acts: list[Any],
+    tz: tzinfo,
+    today: date,
+    g: Guidance,
+    since: date | None = None,
 ) -> list[tuple[date, float]]:
     """Runs before today, for the single-session rule.
 
     The recorded runs, and 70% of a planned run on a past day with nothing
     recorded (as in ``_previous_km``: unrecorded runs should not force the
-    long run back to the start).
+    long run back to the start), from the day the athlete followed the plan.
     """
     runs = [(d, km) for d, km in g.recent_runs if d < g.start_date]
     recorded = set()
@@ -488,9 +570,31 @@ def _done_runs(
             recorded.add(day)
     for week in weeks:
         for w in week.workouts:
-            if w.date < today and w.date not in recorded and w.type != "race":
+            if (
+                w.date < today
+                and w.date not in recorded
+                and w.type != "race"
+                and (since is None or w.date >= since)
+            ):
                 runs.append((w.date, 0.7 * workout_km(w, g.easy_speed_mps)))
     return runs
+
+
+def _per_athlete(people: Sequence[pair.Member], values: dict[uuid.UUID, Any]) -> Any:
+    """One athlete: the value; partners: the values by name."""
+    if len(people) == 1:
+        return values[people[0].user_id]
+    return {m.name: values[m.user_id] for m in people}
+
+
+def _without_hr(weeks: list[Any]) -> None:
+    """Heart-rate targets are personal: a shared plan has paces only."""
+    for week in weeks:
+        for w in week.workouts:
+            w.target_hr = None
+            for block in w.steps:
+                for step in block.steps:
+                    step.target_hr = None
 
 
 def review_plan(
@@ -503,16 +607,49 @@ def review_plan(
     plan: TrainingPlan,
     note: str | None,
     regenerate: bool = False,
+    settings: PlanSettings | None = None,
+    apply_now: bool = False,
+    request: str | None = None,
 ) -> Generator[PlanEvent, None, uuid.UUID]:
-    """A weekly review (a proposal to accept) or a regeneration (applied)."""
+    """A weekly review (a proposal to accept) or a regeneration.
+
+    A regeneration of a plan with one athlete applies straight away, with
+    its ``settings``; on a shared plan it is a proposal the partner accepts
+    too (``apply_now``: both already agreed, e.g. when the partner joins).
+    ``scope`` is the athlete who asked.
+    """
     yield _status("reading")
-    today, current, weeks, records, g = _rest_of_plan(session, scope, tz, plan)
-    acts = context.activities_between(
-        session, scope, tz, weeks[0].start_date, plan.race_date
-    )
+    people = pair.members(session, plan)
+    shared = len(people) > 1
+    chosen = settings or PlanSettings.of(plan)
+    today, current, weeks, g = _rest_of_plan(session, people, tz, plan, chosen)
+    acts = {
+        m.user_id: context.activities_between(
+            session, m.scope, tz, weeks[0].start_date, plan.race_date
+        )
+        for m in people
+    }
+    setter = pair.pace_setter(session, people, tz, plan.race_distance_m)
     review_week = monday(today) - timedelta(weeks=1)
     past = [w for w in weeks if w.index < current]
     last = next((w for w in past if w.start_date == review_week), None)
+    this_week = next(w for w in weeks if w.index == current)
+
+    def compare(week: Any, brief: bool = False) -> Any:
+        return _per_athlete(
+            people,
+            {
+                m.user_id: {
+                    k: v
+                    for k, v in context.week_comparison(
+                        week, acts[m.user_id], tz, g.easy_speed_mps
+                    ).items()
+                    if not (brief and k == "days")
+                }
+                for m in people
+            },
+        )
+
     payload: dict[str, Any] = {
         "today": f"{today} ({today:%A})",
         "current_week": current,
@@ -522,44 +659,56 @@ def review_plan(
             race_date=plan.race_date,
             target_time_s=plan.target_time_s,
             predicted_s=context.predicted_time(
-                session, scope, tz, plan.race_distance_m
+                session, setter.scope, tz, plan.race_distance_m
             ),
         ),
-        "availability": _availability(plan.run_days, plan.long_run_day, plan.notes),
+        "availability": _availability(
+            chosen.run_days, chosen.long_run_day, chosen.notes
+        ),
         "guidance": g.as_prompt(),
         "calendar": context.calendar_block(g, first_week=current),
-        "weeks_so_far": [
-            {
-                k: v
-                for k, v in context.week_comparison(
-                    w, acts, tz, g.easy_speed_mps
-                ).items()
-                if k != "days"
-            }
-            for w in past
-        ],
-        "last_week": (
-            context.week_comparison(last, acts, tz, g.easy_speed_mps) if last else None
-        ),
-        "this_week_so_far": context.week_comparison(
-            next(w for w in weeks if w.index == current), acts, tz, g.easy_speed_mps
-        ),
+        "weeks_so_far": [compare(w, brief=True) for w in past],
+        "last_week": compare(last) if last else None,
+        "this_week_so_far": compare(this_week),
         "remaining_plan": context.draft_weeks([w for w in weeks if w.index >= current]),
         "athlete_note": note,
-        "athlete": context.athlete_block(session, scope, tz),
+        "athlete": context.athlete_block(session, setter.scope, tz),
     }
+    if shared:
+        other = next(m for m in people if m.user_id != setter.user_id)
+        payload["shared_plan"] = {
+            "athletes": [m.name for m in people],
+            "pace_setter": setter.name,
+            "note_from": (
+                next((m.name for m in people if m.scope == scope), None)
+                if note
+                else None
+            ),
+        }
+        payload["partner"] = {
+            "name": other.name,
+            **context.athlete_block(session, other.scope, tz),
+        }
+        payload["athlete"] = {"name": setter.name, **payload["athlete"]}
     if regenerate:
-        payload["request"] = (
-            "The athlete changed their availability or notes: rebuild the remaining"
-            " weeks around the new availability, keeping the same race and the"
-            " progression so far."
-        )
+        payload["request"] = request or REGENERATE_REQUEST
     messages = [
         {"role": "system", "content": REVIEW_SYSTEM_PROMPT},
         {"role": "user", "content": context.request_text(payload, plan.language)},
     ]
-    previous = _previous_km(weeks, acts, tz, current, g)
-    done = _done_runs(weeks, acts, tz, today, g)
+    previous = [
+        min(column)
+        for column in zip(
+            *(
+                _previous_km(weeks, acts[m.user_id], tz, current, g, m.since)
+                for m in people
+            ),
+            strict=True,
+        )
+    ]
+    done = weakest_runs(
+        *(_done_runs(weeks, acts[m.user_id], tz, today, g, m.since) for m in people)
+    )
     answer = yield from _ask(
         client,
         messages,
@@ -578,6 +727,8 @@ def review_plan(
         first_stage="reviewing",
     )
     yield _status("saving")
+    if shared:
+        _without_hr(answer.check.weeks)
     merged = merge_from(weeks, answer.check.weeks, today, g.easy_speed_mps)
     stale = proposal(session, plan)
     if stale is not None:  # a newer review replaces an unanswered one
@@ -585,8 +736,9 @@ def review_plan(
         session.add(stale)
     revision = PlanRevision(
         plan_id=plan.id,
-        tenant_id=scope.tenant_id,
-        user_id=scope.user_id,
+        # Revisions belong to the plan (its owner), whoever asked
+        tenant_id=plan.tenant_id,
+        user_id=plan.user_id,
         number=next_number(session, plan),
         kind="regenerate" if regenerate else "review",
         status="proposed",
@@ -596,20 +748,56 @@ def review_plan(
         weeks=weeks_to_json(merged),
         review_week_start=None if regenerate else review_week,
         athlete_note=note,
+        # Asking for a rebuild is accepting it; a review is accepted later
+        approvals=[str(scope.user_id)] if regenerate else [],
+        settings=asdict(chosen) if regenerate else None,
+        pace_user_id=setter.user_id if shared else None,
         model=answer.model,
         input_tokens=answer.usage.input,
         output_tokens=answer.usage.output,
     )
     session.add(revision)
-    if regenerate:
+    if regenerate and (apply_now or not shared):
         apply_revision(session, plan, revision, today, g.easy_speed_mps)
-    else:
+    elif not regenerate:
         plan.last_review_week = review_week
     plan.updated_at = get_datetime_utc()
     session.add(plan)
     _account(job, answer)
     job.plan_id = plan.id
     return plan.id
+
+
+def join_plan(
+    *,
+    client: Any,
+    session: Session,
+    scope: TenantScope,
+    tz: tzinfo,
+    job: PlanJob,
+    plan: TrainingPlan,
+) -> Generator[PlanEvent, None, uuid.UUID]:
+    """The invited partner accepts: the plan becomes theirs too and is rebuilt
+    for the weaker of the two. If the rebuild fails, nothing changes."""
+    _leave_active_plans(session, scope)
+    plan.partner_status = "active"
+    plan.partner_since = datetime.now(tz).date()
+    plan.partner_first_revision = next_number(session, plan)  # the rebuild's
+    session.add(plan)
+    return (
+        yield from review_plan(
+            client=client,
+            session=session,
+            scope=scope,
+            tz=tz,
+            job=job,
+            plan=plan,
+            note=None,
+            regenerate=True,
+            apply_now=True,
+            request=JOIN_REQUEST,
+        )
+    )
 
 
 def apply_revision(
@@ -630,6 +818,8 @@ def apply_revision(
     revision.weeks = weeks_to_json(merged)
     revision.status = "active"
     current.status = "superseded"
+    if revision.settings:
+        PlanSettings(**revision.settings).apply(plan)
     if revision.kind == "regenerate" and revision.summary:
         plan.summary = revision.summary
     plan.updated_at = get_datetime_utc()

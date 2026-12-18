@@ -6,8 +6,9 @@ from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
-from sqlmodel import Session, col
+from sqlmodel import Session, col, select
 
+from app import crud
 from app.ai.client import provider_name
 from app.api.deps import ScopeDep, SessionDep, TimezoneDep
 from app.api.routes.coach import get_ai_client, require_ai
@@ -16,12 +17,16 @@ from app.core.db import engine as db_engine
 from app.models import (
     Goal,
     Message,
+    PlanAmbition,
     PlanCreate,
     PlanDetail,
+    PlanInvitation,
+    PlanInvitationsPublic,
     PlanJob,
     PlanJobKind,
     PlanJobPublic,
     PlanJobState,
+    PlanPartnerIn,
     PlanRegenerateIn,
     PlanReviewIn,
     PlanRevision,
@@ -30,10 +35,11 @@ from app.models import (
     PlanUpdate,
     PlanWeek,
     TrainingPlan,
+    User,
     get_datetime_utc,
 )
-from app.plans import context, engine, garmin, service
-from app.plans.engine import CreateSpec, PlanEvent
+from app.plans import context, engine, garmin, pair, service
+from app.plans.engine import CreateSpec, PlanEvent, PlanSettings
 from app.plans.rules import MAX_WEEKS, MIN_WEEKS, monday, weeks_from_json
 from app.services.scope import TenantScope
 from app.services.thresholds import get_profile
@@ -55,10 +61,22 @@ def _job_public(job: PlanJob) -> PlanJobPublic:
     )
 
 
-def _get_plan(session: Session, scope: TenantScope, id: uuid.UUID) -> TrainingPlan:
-    plan = scope.get(session, TrainingPlan, id)
-    if plan is None:
+def _get_plan(
+    session: Session, scope: TenantScope, id: uuid.UUID, *, owner_only: bool = False
+) -> TrainingPlan:
+    """A plan the athlete owns, or one shared with them (as its partner)."""
+    plan = session.get(TrainingPlan, id)
+    role = pair.role_of(plan, scope.user_id) if plan is not None else None
+    if (
+        plan is None
+        or role is None
+        or (role == "owner" and plan.tenant_id != scope.tenant_id)
+    ):
         raise HTTPException(status_code=404, detail="Plan not found")
+    if owner_only and role != "owner":
+        raise HTTPException(
+            status_code=403, detail="Only the athlete who created the plan can do this"
+        )
     return plan
 
 
@@ -75,7 +93,9 @@ def _reserve(
                 " generations and reviews per 24 h). Try again later."
             ),
         )
-    if service.running_job(session, scope.user_id) is not None:
+    if service.running_job(session, scope.user_id) is not None or (
+        plan_id is not None and service.running_plan_job(session, plan_id) is not None
+    ):
         raise HTTPException(
             status_code=409, detail="A plan is already being prepared: wait for it"
         )
@@ -126,13 +146,53 @@ def read_status(session: SessionDep, scope: ScopeDep) -> Any:
 
 @router.get("/", response_model=PlansPublic)
 def read_plans(session: SessionDep, scope: ScopeDep) -> Any:
-    """Plans, the active one first."""
-    plans = session.exec(
-        scope.select(TrainingPlan).order_by(
-            col(TrainingPlan.status), col(TrainingPlan.created_at).desc()
+    """Plans, the active one first: the athlete's own and those shared with
+    them by a running partner."""
+    own = session.exec(scope.select(TrainingPlan)).all()
+    shared = session.exec(
+        select(TrainingPlan).where(
+            TrainingPlan.partner_user_id == scope.user_id,
+            TrainingPlan.partner_status == "active",
         )
     ).all()
-    return PlansPublic(data=[service.summary(p) for p in plans], count=len(plans))
+    plans = sorted(
+        [*own, *shared],
+        key=lambda p: (p.status, -p.created_at.timestamp()),
+    )
+    data = [
+        service.summary(p, "owner" if p.user_id == scope.user_id else "partner")
+        for p in plans
+    ]
+    return PlansPublic(data=data, count=len(data))
+
+
+@router.get("/invitations", response_model=PlanInvitationsPublic)
+def read_invitations(session: SessionDep, scope: ScopeDep) -> Any:
+    """Plans another athlete invited you to share."""
+    plans = session.exec(
+        select(TrainingPlan)
+        .where(
+            TrainingPlan.partner_user_id == scope.user_id,
+            TrainingPlan.partner_status == "invited",
+            TrainingPlan.status == "active",
+        )
+        .order_by(col(TrainingPlan.created_at).desc())
+    ).all()
+    data = [
+        PlanInvitation(
+            plan_id=p.id,
+            title=p.title,
+            owner_name=pair.display_name(session.get(User, p.user_id)),
+            race_name=p.race_name,
+            race_distance_m=p.race_distance_m,
+            race_date=p.race_date,
+            run_days=p.run_days,
+            long_run_day=p.long_run_day,
+            ambition=cast(PlanAmbition, p.ambition),
+        )
+        for p in plans
+    ]
+    return PlanInvitationsPublic(data=data, count=len(data))
 
 
 @router.get("/jobs/{job_id}", response_model=PlanJobPublic)
@@ -292,16 +352,18 @@ def prepare_regenerate(
             status_code=422, detail="The long-run day must be one of the running days"
         )
     notes = (regen_in.notes or "").strip() or None if "notes" in fields else plan.notes
-    ambition = regen_in.ambition or plan.ambition
+    chosen = PlanSettings(
+        run_days=run_days,
+        long_run_day=long_day,
+        ambition=regen_in.ambition or cast(PlanAmbition, plan.ambition),
+        notes=notes,
+    )
     job = _reserve(session, scope, "regenerate", plan.id)
     plan_id = plan.id
 
     def work(s: Session, j: PlanJob) -> Generator[PlanEvent, None, uuid.UUID]:
         p = s.get(TrainingPlan, plan_id)
         assert p is not None
-        p.run_days, p.days_per_week = run_days, len(run_days)
-        p.long_run_day, p.notes, p.ambition = long_day, notes, ambition
-        s.add(p)
         return engine.review_plan(
             client=client,
             session=s,
@@ -311,6 +373,7 @@ def prepare_regenerate(
             plan=p,
             note=None,
             regenerate=True,
+            settings=chosen,
         )
 
     return PreparedJob(job, work)
@@ -322,8 +385,115 @@ def regenerate_plan(
 ) -> Iterator[ServerSentEvent]:
     """Rebuild the rest of the plan, e.g. after changing the running days.
 
-    Days already past are kept; the new calendar applies straight away.
-    Same events as plan creation.
+    Days already past are kept; the new calendar applies straight away, or,
+    on a shared plan, once the partner accepts it too. Same events as plan
+    creation.
+    """
+    yield from _stream(prepared)
+
+
+@router.post("/{id}/partner", response_model=PlanDetail)
+def invite_partner(
+    session: SessionDep,
+    scope: ScopeDep,
+    tz: TimezoneDep,
+    id: uuid.UUID,
+    partner_in: PlanPartnerIn,
+) -> Any:
+    """Invite a running partner (another athlete on this server) by email.
+
+    Once they accept, the plan is rebuilt for the weaker of the two and both
+    follow it.
+    """
+    plan = _get_plan(session, scope, id, owner_only=True)
+    _check_open(plan, tz)
+    if plan.partner_user_id is not None:
+        raise HTTPException(
+            status_code=409, detail="This plan already has a running partner"
+        )
+    user = crud.get_user_by_email(session=session, email=str(partner_in.email))
+    if user is None or not user.is_active or user.tenant_id is None:
+        raise HTTPException(
+            status_code=404, detail="No athlete with this email on this server"
+        )
+    if user.id == scope.user_id:
+        raise HTTPException(status_code=422, detail="Invite someone else")
+    engine.clear_partner(plan)
+    plan.partner_user_id, plan.partner_status = user.id, "invited"
+    plan.updated_at = get_datetime_utc()
+    session.add(plan)
+    session.commit()
+    return service.plan_detail(session, scope, plan, tz)
+
+
+@router.delete("/{id}/partner")
+def remove_partner(session: SessionDep, scope: ScopeDep, id: uuid.UUID) -> Message:
+    """End the partnership: the owner removes the partner (or cancels the
+    invitation), the partner leaves, or the invited athlete declines.
+
+    The calendar stays as it is; the owner can rebuild it.
+    """
+    plan = session.get(TrainingPlan, id)
+    invited = (
+        plan is not None
+        and plan.partner_user_id == scope.user_id
+        and plan.partner_status == "invited"
+    )
+    if not invited:
+        plan = _get_plan(session, scope, id)
+        if plan.partner_user_id is None:
+            raise HTTPException(status_code=404, detail="This plan has no partner")
+    assert plan is not None
+    engine.clear_partner(plan)
+    plan.updated_at = get_datetime_utc()
+    session.add(plan)
+    session.commit()
+    return Message(message="The plan is no longer shared")
+
+
+def prepare_join(
+    session: SessionDep,
+    scope: ScopeDep,
+    tz: TimezoneDep,
+    id: uuid.UUID,
+    client: Annotated[Any, Depends(get_ai_client)],
+) -> PreparedJob:
+    require_ai()
+    plan = session.get(TrainingPlan, id)
+    if (
+        plan is None
+        or plan.partner_user_id != scope.user_id
+        or plan.partner_status != "invited"
+    ):
+        raise HTTPException(status_code=404, detail="Invitation not found")
+    _check_open(plan, tz)
+    profile = get_profile(session, scope)
+    if profile is None or not profile.weight_kg or not profile.height_cm:
+        raise HTTPException(
+            status_code=422,
+            detail="Add your weight and height to your athlete profile first",
+        )
+    job = _reserve(session, scope, "regenerate", plan.id)
+    plan_id = plan.id
+
+    def work(s: Session, j: PlanJob) -> Generator[PlanEvent, None, uuid.UUID]:
+        p = s.get(TrainingPlan, plan_id)
+        assert p is not None
+        return engine.join_plan(
+            client=client, session=s, scope=scope, tz=tz, job=j, plan=p
+        )
+
+    return PreparedJob(job, work)
+
+
+@router.post("/{id}/partner/accept", response_class=EventSourceResponse)
+def accept_invitation(
+    prepared: Annotated[PreparedJob, Depends(prepare_join)],
+) -> Iterator[ServerSentEvent]:
+    """Accept an invitation: the plan becomes yours too, your own active plan
+    is archived, and the rest of the plan is rebuilt for the weaker of the
+    two of you. Same events as plan creation; if the rebuild fails, nothing
+    changes.
     """
     yield from _stream(prepared)
 
@@ -347,17 +517,24 @@ def accept_revision(
     id: uuid.UUID,
     revision_id: uuid.UUID,
 ) -> Any:
-    """Apply a weekly-review proposal (days already past stay as they were)."""
+    """Accept a proposal (days already past stay as they were).
+
+    On a shared plan it applies once both partners have accepted it.
+    """
     plan = _get_plan(session, scope, id)
     rev = _get_revision(session, plan, revision_id)
-    speed = context.easy_speed(context.load_records(session, scope, tz))
-    engine.apply_revision(
-        session,
-        plan,
-        rev,
-        datetime.now(tz).date(),
-        speed or service.DEFAULT_EASY_SPEED,
-    )
+    approvals = {*(rev.approvals or []), str(scope.user_id)}
+    rev.approvals = sorted(approvals)
+    if all(str(m.user_id) in approvals for m in pair.members(session, plan)):
+        speed = context.easy_speed(context.load_records(session, scope, tz))
+        engine.apply_revision(
+            session,
+            plan,
+            rev,
+            datetime.now(tz).date(),
+            speed or service.DEFAULT_EASY_SPEED,
+        )
+    session.add(rev)
     session.commit()
     return service.plan_detail(session, scope, plan, tz)
 
@@ -370,7 +547,7 @@ def reject_revision(
     id: uuid.UUID,
     revision_id: uuid.UUID,
 ) -> Any:
-    """Keep the plan as it is."""
+    """Keep the plan as it is (either partner can reject a proposal)."""
     plan = _get_plan(session, scope, id)
     rev = _get_revision(session, plan, revision_id)
     rev.status = "rejected"
@@ -388,7 +565,7 @@ def update_plan(
     plan_in: PlanUpdate,
 ) -> Any:
     """Rename, archive or re-activate a plan (one active plan at a time)."""
-    plan = _get_plan(session, scope, id)
+    plan = _get_plan(session, scope, id, owner_only=True)
     if plan_in.title is not None:
         plan.title = plan_in.title.strip()
     if plan_in.status == "active" and plan.status != "active":
@@ -406,8 +583,16 @@ def update_plan(
     return service.plan_detail(session, scope, plan, tz)
 
 
-def _active_weeks(session: Session, plan: TrainingPlan) -> list[PlanWeek]:
-    return weeks_from_json(service.active_revision(session, plan).weeks)
+def _active_weeks(
+    session: Session, scope: TenantScope, plan: TrainingPlan, tz: Any
+) -> list[PlanWeek]:
+    """The calendar with the viewer's own quality paces (shared plans)."""
+    active = service.active_revision(session, plan)
+    factor = service.viewer_paces(session, scope, plan, active, tz)
+    weeks = weeks_from_json(active.weeks)
+    for week in weeks:
+        week.workouts = [pair.own_paces(w, factor) for w in week.workouts]
+    return weeks
 
 
 def _attachment(content: bytes, media_type: str, name: str) -> Response:
@@ -424,14 +609,14 @@ def _attachment(content: bytes, media_type: str, name: str) -> Response:
     responses={200: {"content": {"application/vnd.ant.fit": {}}}},
 )
 def download_workout_fit(
-    session: SessionDep, scope: ScopeDep, id: uuid.UUID, day: date
+    session: SessionDep, scope: ScopeDep, tz: TimezoneDep, id: uuid.UUID, day: date
 ) -> Response:
     """The day's workout as a Garmin FIT workout file.
 
     Copy it to the watch over USB, into GARMIN/NewFiles.
     """
     plan = _get_plan(session, scope, id)
-    for week in _active_weeks(session, plan):
+    for week in _active_weeks(session, scope, plan, tz):
         for w in week.workouts:
             if w.date == day:
                 return _attachment(
@@ -448,11 +633,13 @@ def download_workout_fit(
     responses={200: {"content": {"application/zip": {}}}},
 )
 def download_week_fit(
-    session: SessionDep, scope: ScopeDep, id: uuid.UUID, index: int
+    session: SessionDep, scope: ScopeDep, tz: TimezoneDep, id: uuid.UUID, index: int
 ) -> Response:
     """A week's workouts as Garmin FIT workout files, in a zip archive."""
     plan = _get_plan(session, scope, id)
-    week = next((w for w in _active_weeks(session, plan) if w.index == index), None)
+    week = next(
+        (w for w in _active_weeks(session, scope, plan, tz) if w.index == index), None
+    )
     if week is None or not week.workouts:
         raise HTTPException(status_code=404, detail="No workouts in this week")
     return _attachment(
@@ -465,7 +652,7 @@ def download_week_fit(
 @router.delete("/{id}")
 def delete_plan(session: SessionDep, scope: ScopeDep, id: uuid.UUID) -> Message:
     """Delete a plan and its history (the race goal stays)."""
-    plan = _get_plan(session, scope, id)
+    plan = _get_plan(session, scope, id, owner_only=True)
     session.delete(plan)
     session.commit()
     return Message(message="Plan deleted")

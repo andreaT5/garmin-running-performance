@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { activitiesDeleteActivityData, activitiesDeleteActivityErrors, activitiesDeleteActivityResponses, activitiesDownloadActivityFileData, activitiesDownloadActivityFileErrors, activitiesDownloadActivityFileResponses, activitiesReadActivitiesData, activitiesReadActivitiesErrors, activitiesReadActivitiesResponses, activitiesReadActivityData, activitiesReadActivityErrors, activitiesReadActivityResponses, activitiesReadActivityStreamsData, activitiesReadActivityStreamsErrors, activitiesReadActivityStreamsResponses, activitiesRecomputeActivitiesData, activitiesRecomputeActivitiesResponses, activitiesUpdateActivityData, activitiesUpdateActivityErrors, activitiesUpdateActivityResponses, activitiesUploadActivitiesData, activitiesUploadActivitiesErrors, activitiesUploadActivitiesResponses, analyticsReadActivityPointsData, analyticsReadActivityPointsErrors, analyticsReadActivityPointsResponses, analyticsReadFitnessData, analyticsReadFitnessErrors, analyticsReadFitnessResponses, analyticsReadOverviewData, analyticsReadOverviewErrors, analyticsReadOverviewResponses, analyticsReadRecordsData, analyticsReadRecordsErrors, analyticsReadRecordsResponses, analyticsReadTrendsData, analyticsReadTrendsErrors, analyticsReadTrendsResponses, athleteReadProfileData, athleteReadProfileResponses, athleteUpdateProfileData, athleteUpdateProfileErrors, athleteUpdateProfileResponses, coachCreateThreadData, coachCreateThreadErrors, coachCreateThreadResponses, coachDeleteThreadData, coachDeleteThreadErrors, coachDeleteThreadResponses, coachPostMessageData, coachPostMessageErrors, coachPostMessageResponses, coachReadStatusData, coachReadStatusResponses, coachReadThreadData, coachReadThreadErrors, coachReadThreadResponses, coachReadThreadsData, coachReadThreadsErrors, coachReadThreadsResponses, goalsCreateGoalData, goalsCreateGoalErrors, goalsCreateGoalResponses, goalsDeleteGoalData, goalsDeleteGoalErrors, goalsDeleteGoalResponses, goalsReadGoalsData, goalsReadGoalsErrors, goalsReadGoalsResponses, goalsUpdateGoalData, goalsUpdateGoalErrors, goalsUpdateGoalResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, plansAcceptRevisionData, plansAcceptRevisionErrors, plansAcceptRevisionResponses, plansCreatePlanData, plansCreatePlanErrors, plansCreatePlanResponses, plansDeletePlanData, plansDeletePlanErrors, plansDeletePlanResponses, plansDownloadWeekFitData, plansDownloadWeekFitErrors, plansDownloadWeekFitResponses, plansDownloadWorkoutFitData, plansDownloadWorkoutFitErrors, plansDownloadWorkoutFitResponses, plansReadJobData, plansReadJobErrors, plansReadJobResponses, plansReadPlanData, plansReadPlanErrors, plansReadPlanResponses, plansReadPlansData, plansReadPlansResponses, plansReadStatusData, plansReadStatusResponses, plansRegeneratePlanData, plansRegeneratePlanErrors, plansRegeneratePlanResponses, plansRejectRevisionData, plansRejectRevisionErrors, plansRejectRevisionResponses, plansReviewPlanData, plansReviewPlanErrors, plansReviewPlanResponses, plansUpdatePlanData, plansUpdatePlanErrors, plansUpdatePlanResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsPublicConfigData, utilsPublicConfigResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { activitiesDeleteActivityData, activitiesDeleteActivityErrors, activitiesDeleteActivityResponses, activitiesDownloadActivityFileData, activitiesDownloadActivityFileErrors, activitiesDownloadActivityFileResponses, activitiesReadActivitiesData, activitiesReadActivitiesErrors, activitiesReadActivitiesResponses, activitiesReadActivityData, activitiesReadActivityErrors, activitiesReadActivityResponses, activitiesReadActivityStreamsData, activitiesReadActivityStreamsErrors, activitiesReadActivityStreamsResponses, activitiesRecomputeActivitiesData, activitiesRecomputeActivitiesResponses, activitiesUpdateActivityData, activitiesUpdateActivityErrors, activitiesUpdateActivityResponses, activitiesUploadActivitiesData, activitiesUploadActivitiesErrors, activitiesUploadActivitiesResponses, analyticsReadActivityPointsData, analyticsReadActivityPointsErrors, analyticsReadActivityPointsResponses, analyticsReadFitnessData, analyticsReadFitnessErrors, analyticsReadFitnessResponses, analyticsReadOverviewData, analyticsReadOverviewErrors, analyticsReadOverviewResponses, analyticsReadRecordsData, analyticsReadRecordsErrors, analyticsReadRecordsResponses, analyticsReadTrendsData, analyticsReadTrendsErrors, analyticsReadTrendsResponses, athleteReadProfileData, athleteReadProfileResponses, athleteUpdateProfileData, athleteUpdateProfileErrors, athleteUpdateProfileResponses, coachCreateThreadData, coachCreateThreadErrors, coachCreateThreadResponses, coachDeleteThreadData, coachDeleteThreadErrors, coachDeleteThreadResponses, coachPostMessageData, coachPostMessageErrors, coachPostMessageResponses, coachReadStatusData, coachReadStatusResponses, coachReadThreadData, coachReadThreadErrors, coachReadThreadResponses, coachReadThreadsData, coachReadThreadsErrors, coachReadThreadsResponses, goalsCreateGoalData, goalsCreateGoalErrors, goalsCreateGoalResponses, goalsDeleteGoalData, goalsDeleteGoalErrors, goalsDeleteGoalResponses, goalsReadGoalsData, goalsReadGoalsErrors, goalsReadGoalsResponses, goalsUpdateGoalData, goalsUpdateGoalErrors, goalsUpdateGoalResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, plansAcceptInvitationData, plansAcceptInvitationErrors, plansAcceptInvitationResponses, plansAcceptRevisionData, plansAcceptRevisionErrors, plansAcceptRevisionResponses, plansCreatePlanData, plansCreatePlanErrors, plansCreatePlanResponses, plansDeletePlanData, plansDeletePlanErrors, plansDeletePlanResponses, plansDownloadWeekFitData, plansDownloadWeekFitErrors, plansDownloadWeekFitResponses, plansDownloadWorkoutFitData, plansDownloadWorkoutFitErrors, plansDownloadWorkoutFitResponses, plansInvitePartnerData, plansInvitePartnerErrors, plansInvitePartnerResponses, plansReadInvitationsData, plansReadInvitationsResponses, plansReadJobData, plansReadJobErrors, plansReadJobResponses, plansReadPlanData, plansReadPlanErrors, plansReadPlanResponses, plansReadPlansData, plansReadPlansResponses, plansReadStatusData, plansReadStatusResponses, plansRegeneratePlanData, plansRegeneratePlanErrors, plansRegeneratePlanResponses, plansRejectRevisionData, plansRejectRevisionErrors, plansRejectRevisionResponses, plansRemovePartnerData, plansRemovePartnerErrors, plansRemovePartnerResponses, plansReviewPlanData, plansReviewPlanErrors, plansReviewPlanResponses, plansUpdatePlanData, plansUpdatePlanErrors, plansUpdatePlanResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsPublicConfigData, utilsPublicConfigResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -708,7 +708,8 @@ export class PlansService {
     /**
      * Read Plans
      *
-     * Plans, the active one first.
+     * Plans, the active one first: the athlete's own and those shared with
+     * them by a running partner.
      */
     public static readPlans<ThrowOnError extends boolean = true>(options?: Options<plansReadPlansData, ThrowOnError>) {
         return (options?.client ?? client).get<plansReadPlansResponses, unknown, ThrowOnError>({
@@ -738,6 +739,20 @@ export class PlansService {
                 'Content-Type': 'application/json',
                 ...options.headers
             }
+        });
+    }
+    
+    /**
+     * Read Invitations
+     *
+     * Plans another athlete invited you to share.
+     */
+    public static readInvitations<ThrowOnError extends boolean = true>(options?: Options<plansReadInvitationsData, ThrowOnError>) {
+        return (options?.client ?? client).get<plansReadInvitationsResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/invitations',
+            ...options
         });
     }
     
@@ -827,8 +842,9 @@ export class PlansService {
      *
      * Rebuild the rest of the plan, e.g. after changing the running days.
      *
-     * Days already past are kept; the new calendar applies straight away.
-     * Same events as plan creation.
+     * Days already past are kept; the new calendar applies straight away, or,
+     * on a shared plan, once the partner accepts it too. Same events as plan
+     * creation.
      */
     public static regeneratePlan<ThrowOnError extends boolean = true>(options: Options<plansRegeneratePlanData, ThrowOnError, unknown>) {
         return (options.client ?? client).sse.post<plansRegeneratePlanResponses, plansRegeneratePlanErrors, ThrowOnError>({
@@ -844,9 +860,66 @@ export class PlansService {
     }
     
     /**
+     * Remove Partner
+     *
+     * End the partnership: the owner removes the partner (or cancels the
+     * invitation), the partner leaves, or the invited athlete declines.
+     *
+     * The calendar stays as it is; the owner can rebuild it.
+     */
+    public static removePartner<ThrowOnError extends boolean = true>(options: Options<plansRemovePartnerData, ThrowOnError>) {
+        return (options.client ?? client).delete<plansRemovePartnerResponses, plansRemovePartnerErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/{id}/partner',
+            ...options
+        });
+    }
+    
+    /**
+     * Invite Partner
+     *
+     * Invite a running partner (another athlete on this server) by email.
+     *
+     * Once they accept, the plan is rebuilt for the weaker of the two and both
+     * follow it.
+     */
+    public static invitePartner<ThrowOnError extends boolean = true>(options: Options<plansInvitePartnerData, ThrowOnError>) {
+        return (options.client ?? client).post<plansInvitePartnerResponses, plansInvitePartnerErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/{id}/partner',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Accept Invitation
+     *
+     * Accept an invitation: the plan becomes yours too, your own active plan
+     * is archived, and the rest of the plan is rebuilt for the weaker of the
+     * two of you. Same events as plan creation; if the rebuild fails, nothing
+     * changes.
+     */
+    public static acceptInvitation<ThrowOnError extends boolean = true>(options: Options<plansAcceptInvitationData, ThrowOnError, unknown>) {
+        return (options.client ?? client).sse.post<plansAcceptInvitationResponses, plansAcceptInvitationErrors, ThrowOnError>({
+            responseType: 'text',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/plans/{id}/partner/accept',
+            ...options
+        });
+    }
+    
+    /**
      * Accept Revision
      *
-     * Apply a weekly-review proposal (days already past stay as they were).
+     * Accept a proposal (days already past stay as they were).
+     *
+     * On a shared plan it applies once both partners have accepted it.
      */
     public static acceptRevision<ThrowOnError extends boolean = true>(options: Options<plansAcceptRevisionData, ThrowOnError>) {
         return (options.client ?? client).post<plansAcceptRevisionResponses, plansAcceptRevisionErrors, ThrowOnError>({
@@ -860,7 +933,7 @@ export class PlansService {
     /**
      * Reject Revision
      *
-     * Keep the plan as it is.
+     * Keep the plan as it is (either partner can reject a proposal).
      */
     public static rejectRevision<ThrowOnError extends boolean = true>(options: Options<plansRejectRevisionData, ThrowOnError>) {
         return (options.client ?? client).post<plansRejectRevisionResponses, plansRejectRevisionErrors, ThrowOnError>({

@@ -1645,6 +1645,10 @@ export type PlanDetail = {
      */
     created_at: string;
     /**
+     * Role
+     */
+    role?: 'owner' | 'partner';
+    /**
      * Days Per Week
      */
     days_per_week: number;
@@ -1691,6 +1695,67 @@ export type PlanDetail = {
      * Predicted Time S
      */
     predicted_time_s?: number | null;
+    partner?: PlanPartnerPublic | null;
+    /**
+     * Pace Factor
+     */
+    pace_factor?: number | null;
+};
+
+/**
+ * PlanInvitation
+ */
+export type PlanInvitation = {
+    /**
+     * Plan Id
+     */
+    plan_id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Owner Name
+     */
+    owner_name: string;
+    /**
+     * Race Name
+     */
+    race_name: string;
+    /**
+     * Race Distance M
+     */
+    race_distance_m: number;
+    /**
+     * Race Date
+     */
+    race_date: string;
+    /**
+     * Run Days
+     */
+    run_days: Array<number>;
+    /**
+     * Long Run Day
+     */
+    long_run_day?: number | null;
+    /**
+     * Ambition
+     */
+    ambition: 'steady' | 'balanced' | 'ambitious';
+};
+
+/**
+ * PlanInvitationsPublic
+ */
+export type PlanInvitationsPublic = {
+    /**
+     * Data
+     */
+    data: Array<PlanInvitation>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -1733,6 +1798,44 @@ export type PlanJobPublic = {
      * Created At
      */
     created_at: string;
+};
+
+/**
+ * PlanPartnerIn
+ */
+export type PlanPartnerIn = {
+    /**
+     * Email
+     */
+    email: string;
+};
+
+/**
+ * PlanPartnerPublic
+ *
+ * The other person on a shared plan, as the viewer sees them.
+ */
+export type PlanPartnerPublic = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Status
+     */
+    status: 'invited' | 'active';
+    /**
+     * Role
+     */
+    role: 'owner' | 'partner';
+    /**
+     * Done Sessions
+     */
+    done_sessions?: number;
+    /**
+     * Planned Sessions
+     */
+    planned_sessions?: number;
 };
 
 /**
@@ -1787,6 +1890,18 @@ export type PlanProposal = {
      * Diff
      */
     diff: Array<PlanChange>;
+    /**
+     * Approved By Me
+     */
+    approved_by_me?: boolean;
+    /**
+     * Approved By Partner
+     */
+    approved_by_partner?: boolean;
+    /**
+     * Waiting For
+     */
+    waiting_for?: string | null;
 };
 
 /**
@@ -1986,6 +2101,10 @@ export type PlanSummary = {
      * Created At
      */
     created_at: string;
+    /**
+     * Role
+     */
+    role?: 'owner' | 'partner';
 };
 
 /**
@@ -2146,6 +2265,10 @@ export type PlanWorkoutView = {
      * Activities
      */
     activities?: Array<PlanActivityRef>;
+    /**
+     * Partner Status
+     */
+    partner_status?: 'done' | 'missed' | 'today' | 'upcoming' | null;
 };
 
 /**
@@ -4020,6 +4143,22 @@ export type plansCreatePlanResponses = {
     200: unknown;
 };
 
+export type plansReadInvitationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/plans/invitations';
+};
+
+export type plansReadInvitationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanInvitationsPublic;
+};
+
+export type plansReadInvitationsResponse = plansReadInvitationsResponses[keyof plansReadInvitationsResponses];
+
 export type plansReadJobData = {
     body?: never;
     path: {
@@ -4224,6 +4363,108 @@ export type plansRegeneratePlanResponses = {
     200: unknown;
 };
 
+export type plansRemovePartnerData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/plans/{id}/partner';
+};
+
+export type plansRemovePartnerErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansRemovePartnerError = plansRemovePartnerErrors[keyof plansRemovePartnerErrors];
+
+export type plansRemovePartnerResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type plansRemovePartnerResponse = plansRemovePartnerResponses[keyof plansRemovePartnerResponses];
+
+export type plansInvitePartnerData = {
+    body: PlanPartnerIn;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/plans/{id}/partner';
+};
+
+export type plansInvitePartnerErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansInvitePartnerError = plansInvitePartnerErrors[keyof plansInvitePartnerErrors];
+
+export type plansInvitePartnerResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanDetail;
+};
+
+export type plansInvitePartnerResponse = plansInvitePartnerResponses[keyof plansInvitePartnerResponses];
+
+export type plansAcceptInvitationData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/plans/{id}/partner/accept';
+};
+
+export type plansAcceptInvitationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type plansAcceptInvitationError = plansAcceptInvitationErrors[keyof plansAcceptInvitationErrors];
+
+export type plansAcceptInvitationResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
 export type plansAcceptRevisionData = {
     body?: never;
     path: {
@@ -4318,7 +4559,14 @@ export type plansDownloadWorkoutFitData = {
          */
         day: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
     url: '/api/v1/plans/{id}/workouts/{day}/fit';
 };
 
@@ -4350,7 +4598,14 @@ export type plansDownloadWeekFitData = {
          */
         index: number;
     };
-    query?: never;
+    query?: {
+        /**
+         * Tz
+         *
+         * IANA time zone used for day/week bucketing
+         */
+        tz?: string | null;
+    };
     url: '/api/v1/plans/{id}/weeks/{index}/fit';
 };
 

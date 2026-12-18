@@ -127,6 +127,24 @@ keep the progression, maybe progress the quality sessions.
 plan as it is and say so (no changes).
 - Days before today cannot change.
 
+## Shared plans (only when the data has "shared_plan")
+- Two running partners follow this plan together. The guidance and the \
+calendar targets are already the weaker of the two in every respect: follow \
+them; never plan more because one partner could do more.
+- "athlete" is the pace setter (the slower partner) and "partner" the other \
+one; the weekly comparisons are given for each of them by name. Write every \
+pace for the pace setter: easy, recovery and long runs are run together at \
+those paces. The app converts the tempo and interval paces for the other \
+partner, so write those paces as numbers ("m:ss-m:ss/km"), in target_pace, \
+in the steps and in the description.
+- No heart-rate targets (target_hr null, in the steps too): heart-rate zones \
+are personal. Describe effort with paces or RPE.
+- Both partners read everything you write: address them together ("you", \
+"both of you"), never mention either one's weight, BMI, age, sex or health \
+details, and talk about each one's training only as sessions done or missed \
+and how the week felt. When one partner missed sessions or shows fatigue, \
+adapt the shared plan for both.
+
 ## Output
 Return only a JSON object with:
 - "assessment": Markdown, 80-200 words: how the last week went against the \

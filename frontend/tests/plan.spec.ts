@@ -63,7 +63,7 @@ function workout(day: Date, type: string, title: string, km: number) {
     distance_km: km,
     duration_min: null,
     target_pace: type === "tempo" ? "4:55/km" : "5:50-6:10/km",
-    target_hr: "Z2",
+    target_hr: "Z2" as string | null,
     key: type !== "easy",
     steps:
       type === "tempo"
@@ -158,7 +158,35 @@ function makePlan(longKm = 14) {
     },
     review_due_week: iso(lastMonday) as string | null,
     predicted_time_s: 7020,
+    role: "owner",
+    partner: null as unknown,
+    pace_factor: null as number | null,
   }
+}
+
+const GIORGIA = {
+  name: "Giorgia",
+  status: "active",
+  role: "partner",
+  done_sessions: 1,
+  planned_sessions: 2,
+}
+
+/** The plan as the partner sees it after joining: paces scaled for them. */
+function sharedPlan() {
+  const plan = makePlan()
+  plan.role = "partner"
+  plan.partner = { ...GIORGIA, name: "Andrea", role: "owner" }
+  plan.pace_factor = 0.9
+  plan.review_due_week = null
+  for (const w of plan.weeks)
+    w.workouts = w.workouts.map((x) => ({
+      ...x,
+      target_hr: null,
+      partner_status:
+        x.status === "today" || x.status === "upcoming" ? x.status : "done",
+    })) as typeof w.workouts
+  return plan
 }
 
 function sse(events: [string, unknown][]) {
@@ -185,6 +213,8 @@ async function mockPlans(
     plan: initial,
     created: null as unknown,
     downloads: [] as string[],
+    invitations: [] as unknown[],
+    invited: null as unknown,
   }
   const json = (route: Route, body: unknown, status = 200) =>
     route.fulfill({ status, json: body })
@@ -205,6 +235,19 @@ async function mockPlans(
         used_today: 0,
         running_job: null,
       })
+    if (path === "/invitations")
+      return json(route, {
+        data: state.invitations,
+        count: state.invitations.length,
+      })
+    if (path === "/plan-9/partner/accept" && method === "POST") {
+      state.invitations = []
+      state.plan = sharedPlan()
+      return route.fulfill({
+        contentType: "text/event-stream",
+        body: sse(JOB_EVENTS),
+      })
+    }
     if (path === "/" && method === "GET")
       return json(route, {
         data: state.plan ? [summary(state.plan)] : [],
@@ -221,6 +264,18 @@ async function mockPlans(
     }
     if (!state.plan) return json(route, { detail: "Plan not found" }, 404)
     if (path === "/plan-1") return json(route, state.plan)
+    if (path === "/plan-1/partner" && method === "POST") {
+      state.invited = req.postDataJSON()
+      state.plan = {
+        ...state.plan,
+        partner: { ...GIORGIA, status: "invited", done_sessions: 0 },
+      }
+      return json(route, state.plan)
+    }
+    if (path === "/plan-1/partner" && method === "DELETE") {
+      state.plan = { ...state.plan, partner: null }
+      return json(route, { message: "The plan is no longer shared" })
+    }
     const fit = path.match(/^\/plan-1\/workouts\/([\d-]+)\/fit$/)
     if (fit) {
       state.downloads.push(fit[1])
@@ -405,4 +460,104 @@ test("Weekly review: proposal with a diff, accepted", async ({ page }) => {
   await expect(
     page.getByText("Sunday long run shortened to 12 km."),
   ).toBeVisible()
+})
+
+test("Share a plan: invite a partner, their sessions, both accept changes", async ({
+  page,
+}) => {
+  const state = await mockPlans(page, makePlan())
+  await page.goto("/plan")
+  const bar = page.getByTestId("plan-partner")
+  await expect(bar).toContainText("Share this plan with a running partner")
+  await bar.getByRole("button", { name: "Invite a partner" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByText(/built for the weaker of you/)).toBeVisible()
+  await dialog.getByLabel("Their email").fill("giorgia@example.com")
+  await dialog.getByRole("button", { name: "Send invitation" }).click()
+  await expect(bar).toContainText("Invitation sent to Giorgia")
+  expect(state.invited).toEqual({ email: "giorgia@example.com" })
+
+  // Giorgia accepted; a review proposal waits for her
+  const shared = makePlan()
+  shared.partner = GIORGIA
+  for (const w of shared.weeks)
+    w.workouts = w.workouts.map((x) => ({
+      ...x,
+      partner_status: x.status === "missed" ? "done" : x.status,
+    })) as typeof w.workouts
+  shared.review_due_week = null
+  shared.proposal = {
+    ...revision(2, "review", "proposed"),
+    diff: [],
+    approved_by_me: true,
+    approved_by_partner: false,
+    waiting_for: "Giorgia",
+  }
+  state.plan = shared
+  await page.reload()
+  await expect(bar).toContainText("Shared with Giorgia · 1 / 2 sessions done")
+  const blocks = page.getByTestId("plan-blocks")
+  // The tempo Thursday last week: missed by you, run by Giorgia
+  await expect(
+    blocks.getByRole("button", {
+      name: "Tempo 3×8 min, 8 km, missed; Giorgia ran it",
+    }),
+  ).toBeVisible()
+  await expect(blocks.getByTestId("partner-mark").first()).toBeVisible()
+  await expect(page.getByLabel("Legend")).toContainText("Giorgia ran it")
+  const proposal = page.getByTestId("plan-proposal")
+  await expect(proposal.getByTestId("proposal-waiting")).toContainText(
+    "They apply when Giorgia accepts them too",
+  )
+  await expect(
+    proposal.getByRole("button", { name: "Accept changes" }),
+  ).toHaveCount(0)
+
+  // Stop sharing
+  await bar.getByRole("button", { name: "Stop sharing" }).click()
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Stop sharing with Giorgia" })
+    .click()
+  await expect(bar).toContainText("Share this plan with a running partner")
+})
+
+test("Join a partner's plan from an invitation", async ({ page }) => {
+  const state = await mockPlans(page, null)
+  state.invitations = [
+    {
+      plan_id: "plan-9",
+      title: "Spring Half",
+      owner_name: "Andrea",
+      race_name: "Spring Half",
+      race_distance_m: 21097.5,
+      race_date: iso(raceDay),
+      run_days: [1, 3, 6],
+      long_run_day: 6,
+      ambition: "ambitious",
+    },
+  ]
+  await page.goto("/plan")
+  const invite = page.getByTestId("plan-invitation")
+  await expect(invite).toContainText("Andrea invited you to train together")
+  await expect(invite).toContainText("Tue, Thu, Sun · Ambitious")
+  await expect(
+    invite.getByText(/Your own active plan is archived/),
+  ).toBeVisible()
+  await invite
+    .getByRole("button", { name: "Accept and rebuild the plan" })
+    .click()
+
+  await expect(page.getByTestId("plan-screen")).toBeVisible()
+  await expect(invite).toHaveCount(0)
+  const bar = page.getByTestId("plan-partner")
+  await expect(bar).toContainText("Shared with Andrea (their plan)")
+  await expect(bar).toContainText(
+    "Tempo and interval paces are set for your fitness (10% faster than Andrea's)",
+  )
+  // Only the owner renames, archives or deletes; the partner can leave
+  await expect(page.getByRole("button", { name: "Plan actions" })).toHaveCount(
+    0,
+  )
+  await expect(bar.getByRole("button", { name: "Leave" })).toBeVisible()
 })

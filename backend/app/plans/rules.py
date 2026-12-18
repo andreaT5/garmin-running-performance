@@ -158,6 +158,44 @@ class History:
         return max(self.weekly_km, default=0.0)
 
 
+def weakest_runs(
+    *athletes: Sequence[tuple[date, float]],
+) -> list[tuple[date, float]]:
+    """One run list for several athletes training together.
+
+    The single-session rule compares a run with the longest run of the 30
+    days before it. On every possible window this list's longest run is
+    the smallest of the athletes' longest runs, so a plan that respects it
+    respects the rule for each of them (for runs after all of these).
+    """
+    if len(athletes) == 1:
+        return sorted(athletes[0])
+    lists = [sorted(a) for a in athletes]
+
+    def longest_from(runs: list[tuple[date, float]], day: date) -> float:
+        return max((km for d, km in runs if d >= day), default=0.0)
+
+    days = sorted({d for runs in lists for d, _ in runs})
+    out = [(d, min(longest_from(runs, d) for runs in lists)) for d in days]
+    return [(d, km) for d, km in out if km > 0]
+
+
+def weakest_history(histories: Sequence[History]) -> History:
+    """The training of several athletes, at its lowest in each respect."""
+    if len(histories) == 1:
+        return histories[0]
+    n = min(len(h.weekly_km) for h in histories)
+    weekly = [
+        min(h.weekly_km[len(h.weekly_km) - n + i] for h in histories) for i in range(n)
+    ]
+    return History(
+        weekly_km=weekly,
+        runs_per_week=min(h.runs_per_week for h in histories),
+        longest_km=min(h.longest_km for h in histories),
+        recent_runs=weakest_runs(*(h.recent_runs for h in histories)),
+    )
+
+
 @dataclass
 class WeekTarget:
     """What one week of the plan has to deliver."""
@@ -252,7 +290,10 @@ def build_guidance(
     birth_year: int | None,
     easy_speed_mps: float | None,
     ambition: Ambition = "balanced",
+    shared: bool = False,
 ) -> Guidance:
+    """The plan's skeleton. ``shared``: the inputs are the weakest of two
+    athletes (see app.plans.pair), so the reasons name no one's numbers."""
     first_monday = monday(start)
     weeks = (monday(race_date) - first_monday).days // 7 + 1
     days = len(run_days)
@@ -263,29 +304,34 @@ def build_guidance(
 
     max_increase = 10
     cutback_every = 4
+    bmi_label = "One partner's BMI is 30 or more" if shared else f"BMI {bmi or 0:.1f}"
     if bmi is not None and bmi >= 30:
         max_increase, cutback_every = 6, 3
         reasons.append(
-            f"BMI {bmi:.1f}: higher impact load per stride, so volume grows by at"
+            f"{bmi_label}: higher impact load per stride, so volume grows by at"
             " most 6% a week with a cutback every third week; favour soft surfaces"
             " and time-based easy runs, and add two short strength sessions a week."
         )
     elif bmi is not None and bmi >= 25:
         max_increase = 8
+        if shared:
+            bmi_label = "One partner's BMI is 25 or more"
         reasons.append(
-            f"BMI {bmi:.1f}: volume grows by at most 8% a week to limit impact"
+            f"{bmi_label}: volume grows by at most 8% a week to limit impact"
             " load; include strength work for hips, calves and core."
         )
+    age_label = "One partner is 60 or older" if shared else f"Age {age}"
     if age is not None and age >= 60:
         max_increase, cutback_every = min(max_increase, 6), 3
         reasons.append(
-            f"Age {age}: slower recovery, so smaller increases, a cutback every"
+            f"{age_label}: slower recovery, so smaller increases, a cutback every"
             " third week and at least one rest day between hard sessions."
         )
     elif age is not None and age >= 50:
         max_increase, cutback_every = min(max_increase, 8), 3
+        age_label = "One partner is 50 or older" if shared else f"Age {age}"
         reasons.append(
-            f"Age {age}: recovery takes longer, so a cutback every third week."
+            f"{age_label}: recovery takes longer, so a cutback every third week."
         )
 
     beginner = history.recent_avg_km < 10 or history.runs_per_week < 1.5

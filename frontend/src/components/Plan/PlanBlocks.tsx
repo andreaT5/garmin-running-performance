@@ -3,6 +3,7 @@ import { Fragment, useState } from "react"
 
 import type { PlanWeekView, PlanWorkoutView } from "@/client"
 import { WorkoutDialog } from "@/components/Plan/PlanCalendar"
+import { partnerText, usePartnerName } from "@/components/Plan/partner"
 import {
   addDays,
   DAYS,
@@ -46,6 +47,7 @@ function Block({
   onOpen: () => void
 }) {
   const km = workoutKm(workout)
+  const partner = partnerText(usePartnerName(), workout.partner_status)
   // Height shows the distance: a third of the cell at least, full for the longest
   const share = 0.35 + 0.65 * Math.min(km / scale, 1)
   const size = workoutSize(workout)
@@ -57,7 +59,7 @@ function Block({
       data-type={workout.type}
       data-status={workout.status}
       title={`${workout.title}${size ? ` · ${size}` : ""}`}
-      aria-label={`${workout.title}, ${size || WORKOUT_LABELS[workout.type]}, ${STATUS_TEXT[workout.status]}`}
+      aria-label={`${workout.title}, ${size || WORKOUT_LABELS[workout.type]}, ${STATUS_TEXT[workout.status]}${partner ? `; ${partner}` : ""}`}
       style={{ height: `calc((100% - 0.875rem) * ${share.toFixed(3)})` }}
       className={cn(
         "absolute inset-x-0.5 bottom-0.5 flex items-end gap-1 overflow-hidden rounded-[4px] border-l-2 px-0.5 pb-1 text-left sm:border-l-[3px] sm:px-1 leading-none transition-[filter] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-ring dark:hover:brightness-125",
@@ -67,6 +69,18 @@ function Block({
     >
       {workout.type === "race" && (
         <Flag className="hidden size-3 shrink-0 sm:block" aria-hidden />
+      )}
+      {partner && (
+        <span
+          aria-hidden
+          data-testid="partner-mark"
+          className={cn(
+            "absolute top-0.5 right-0.5 size-2 rounded-full border border-emerald-600",
+            workout.partner_status === "done"
+              ? "bg-emerald-500"
+              : "bg-background",
+          )}
+        />
       )}
       <span
         className={cn(
@@ -132,6 +146,7 @@ export function PlanBlocks({
   raceDate: string
 }) {
   const [open, setOpen] = useState<PlanWorkoutView | null>(null)
+  const partnerName = usePartnerName()
   const today = isoDay()
   const longest = Math.max(
     1,
@@ -263,6 +278,14 @@ export function PlanBlocks({
         <li className="flex items-center gap-1">
           <Check className="size-3 text-emerald-600" aria-hidden /> done
         </li>
+        {partnerName && (
+          <li className="flex items-center gap-1">
+            <span className="inline-block size-2 rounded-full border border-emerald-600 bg-emerald-500" />
+            {partnerName} ran it
+            <span className="ml-1 inline-block size-2 rounded-full border border-emerald-600 bg-background" />
+            missed
+          </li>
+        )}
       </ul>
       <WorkoutDialog
         planId={planId}

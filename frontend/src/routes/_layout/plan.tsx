@@ -23,12 +23,14 @@ import { AiDisabled } from "@/components/Common/AiDisabled"
 import { PlanBlocks } from "@/components/Plan/PlanBlocks"
 import { PlanCalendar } from "@/components/Plan/PlanCalendar"
 import { PlanCheck } from "@/components/Plan/PlanCheck"
+import { Invitations, PartnerBar } from "@/components/Plan/PlanPartner"
 import {
   ProposalCard,
   RegenerateDialog,
   ReviewPrompt,
 } from "@/components/Plan/PlanReview"
 import { PlanWizard } from "@/components/Plan/PlanWizard"
+import { PartnerContext } from "@/components/Plan/partner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -48,7 +50,12 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { planQuery, planStatusQuery, plansQuery } from "@/hooks/queries"
+import {
+  planInvitationsQuery,
+  planQuery,
+  planStatusQuery,
+  plansQuery,
+} from "@/hooks/queries"
 import useCustomToast from "@/hooks/useCustomToast"
 import { fmtDate, fmtDuration, fmtKm, fmtShortDate, TZ } from "@/lib/format"
 import {
@@ -191,7 +198,9 @@ function PlanPage() {
   const navigate = useNavigate({ from: Route.fullPath })
   const { data: status, isLoading } = useQuery(planStatusQuery())
   const { data: plans } = useQuery(plansQuery())
+  const { data: invites } = useQuery(planInvitationsQuery())
   const job = usePlanJob()
+  const [joining, setJoining] = useState(false)
 
   const active = plans?.data.find((p) => p.status === "active")
   const selectedId = id ?? active?.id
@@ -201,11 +210,22 @@ function PlanPage() {
     const planId = await job.run("/plans/", body)
     if (planId) navigate({ search: {}, replace: true })
   }
+  const join = async (planId: string) => {
+    setJoining(true)
+    const done = await job.run(`/plans/${planId}/partner/accept`, {})
+    setJoining(false)
+    if (done) navigate({ search: {}, replace: true })
+  }
 
   let body: React.ReactNode
   if (isLoading || !plans) body = <Skeleton className="h-96" />
-  else if (job.progress && !selectedId)
-    body = <JobProgress kind="Building your plan" progress={job.progress} />
+  else if (job.progress && (joining || !selectedId))
+    body = (
+      <JobProgress
+        kind={joining ? "Building your shared plan" : "Building your plan"}
+        progress={job.progress}
+      />
+    )
   else if (status?.running_job && !job.busy && !selectedId)
     body = <ResumedJob job={status.running_job} />
   else if (selectedId)
@@ -236,6 +256,13 @@ function PlanPage() {
           </Button>
         )}
       </div>
+      {!joining && (invites?.count ?? 0) > 0 && (
+        <Invitations
+          invitations={invites?.data ?? []}
+          busy={job.busy}
+          onAccept={(planId) => void join(planId)}
+        />
+      )}
       {body}
       {archived.length > 0 && (
         <section className="flex flex-col gap-2" aria-labelledby="other-plans">
@@ -334,8 +361,16 @@ function PlanScreen({
     try {
       const path = { id: plan.id, revision_id: plan.proposal.id }
       if (accept) {
-        await PlansService.acceptRevision({ path, query: { tz: TZ } })
-        showSuccessToast("The plan was updated")
+        const { data } = await PlansService.acceptRevision({
+          path,
+          query: { tz: TZ },
+        })
+        const waiting = data.proposal?.waiting_for
+        showSuccessToast(
+          waiting
+            ? `Accepted: the changes apply when ${waiting} accepts them too`
+            : "The plan was updated",
+        )
       } else {
         await PlansService.rejectRevision({ path, query: { tz: TZ } })
       }
@@ -387,25 +422,31 @@ function PlanScreen({
                 disabled={!aiReady || busy}
                 onRegenerate={regenerate}
               />
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" aria-label="Plan actions">
-                    <Ellipsis className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => void archive()}>
-                    <Archive className="size-4" />
-                    {isActive ? "Archive plan" : "Make active again"}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() => setConfirmDelete(true)}
-                  >
-                    <Trash2 className="size-4" /> Delete plan
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {plan.role === "owner" && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Plan actions"
+                    >
+                      <Ellipsis className="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => void archive()}>
+                      <Archive className="size-4" />
+                      {isActive ? "Archive plan" : "Make active again"}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => setConfirmDelete(true)}
+                    >
+                      <Trash2 className="size-4" /> Delete plan
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -438,6 +479,9 @@ function PlanScreen({
               value={`${plan.compliance.actual_km.toFixed(0)} / ${plan.compliance.planned_km.toFixed(0)}`}
             />
           </div>
+          {(isActive || plan.partner) && (
+            <PartnerBar plan={plan} disabled={!aiReady || busy} />
+          )}
         </CardContent>
       </Card>
 
@@ -448,6 +492,7 @@ function PlanScreen({
       ) : plan.proposal ? (
         <ProposalCard
           proposal={plan.proposal}
+          partnerName={plan.partner?.name ?? null}
           busy={deciding}
           onAccept={() => void decide(true)}
           onReject={() => void decide(false)}
@@ -461,42 +506,46 @@ function PlanScreen({
         />
       ) : null}
 
-      <Tabs defaultValue="calendar">
-        <TabsList>
-          <TabsTrigger value="calendar">Calendar</TabsTrigger>
-          <TabsTrigger value="weeks">Weeks</TabsTrigger>
-          <TabsTrigger value="approach">Approach</TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
-        </TabsList>
-        <TabsContent value="calendar" className="pt-2">
-          <PlanBlocks
-            planId={plan.id}
-            weeks={plan.weeks}
-            startDate={plan.start_date}
-            raceDate={plan.race_date}
-          />
-        </TabsContent>
-        <TabsContent value="weeks" className="pt-2">
-          <PlanCalendar planId={plan.id} weeks={plan.weeks} />
-        </TabsContent>
-        <TabsContent value="approach" className="flex flex-col gap-4 pt-2">
-          <PlanCheck plan={plan} />
-          <Card>
-            <CardContent className="flex flex-col gap-3">
-              <Markdown>{plan.summary}</Markdown>
-              {plan.active_revision.warnings.length > 0 && (
-                <p className="text-xs text-muted-foreground">
-                  Safety checks still flagged:{" "}
-                  {plan.active_revision.warnings.join(" · ")}
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-        <TabsContent value="history" className="pt-2">
-          <History plan={plan} />
-        </TabsContent>
-      </Tabs>
+      <PartnerContext.Provider
+        value={plan.partner?.status === "active" ? plan.partner.name : null}
+      >
+        <Tabs defaultValue="calendar">
+          <TabsList>
+            <TabsTrigger value="calendar">Calendar</TabsTrigger>
+            <TabsTrigger value="weeks">Weeks</TabsTrigger>
+            <TabsTrigger value="approach">Approach</TabsTrigger>
+            <TabsTrigger value="history">History</TabsTrigger>
+          </TabsList>
+          <TabsContent value="calendar" className="pt-2">
+            <PlanBlocks
+              planId={plan.id}
+              weeks={plan.weeks}
+              startDate={plan.start_date}
+              raceDate={plan.race_date}
+            />
+          </TabsContent>
+          <TabsContent value="weeks" className="pt-2">
+            <PlanCalendar planId={plan.id} weeks={plan.weeks} />
+          </TabsContent>
+          <TabsContent value="approach" className="flex flex-col gap-4 pt-2">
+            <PlanCheck plan={plan} />
+            <Card>
+              <CardContent className="flex flex-col gap-3">
+                <Markdown>{plan.summary}</Markdown>
+                {plan.active_revision.warnings.length > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    Safety checks still flagged:{" "}
+                    {plan.active_revision.warnings.join(" · ")}
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+          <TabsContent value="history" className="pt-2">
+            <History plan={plan} />
+          </TabsContent>
+        </Tabs>
+      </PartnerContext.Provider>
 
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent className="sm:max-w-md">

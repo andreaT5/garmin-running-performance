@@ -821,3 +821,316 @@ def test_fit_downloads(
         == 404
     )
     assert client.get(f"{url}/weeks/1/fit", headers=other).status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Running partners
+# ---------------------------------------------------------------------------
+
+
+def _light_weeks(data: dict[str, Any], *, tempo: bool = False) -> list[dict[str, Any]]:
+    """Remaining weeks any review check accepts: two easy 4 km runs a week
+    (the first one a tempo run with ``tempo``), one in the race week."""
+    run_days = [DAY_NAMES.index(d) for d in data["availability"]["run_days"]]
+    race_km = data["race"]["distance_km"]
+    weeks = []
+    pending_tempo = tempo
+    for entry in data["calendar"]:
+        start = date.fromisoformat(entry["monday"])
+        race = (
+            date.fromisoformat(entry["race_day"][:10]) if "race_day" in entry else None
+        )
+        days = [
+            d
+            for d in run_days
+            if start + timedelta(days=d) > _today()
+            and not (race and start + timedelta(days=d) >= race)
+        ][: 1 if race else 2]
+        workouts = []
+        for d in days:
+            kind = "tempo" if pending_tempo else "easy"
+            pending_tempo = False
+            workouts.append(_workout(DAYS[d], kind, 4))
+        if race:
+            workouts.append(_workout(DAYS[race.weekday()], "race", race_km))
+        weeks.append(
+            {
+                "week": entry["week"],
+                "phase": entry.get("phase", "build"),
+                "focus": "Easy together.",
+                "workouts": workouts,
+            }
+        )
+    return weeks
+
+
+@pytest.fixture
+def partner(client: TestClient, db: Session) -> dict[str, str]:
+    """A slower, older partner with a higher BMI: two 5 km runs last week."""
+    headers = new_user_headers(client=client, db=db)
+    r = client.put(
+        f"{settings.API_V1_STR}/athlete/profile",
+        headers=headers,
+        json={"weight_kg": 95, "height_cm": 170, "birth_year": 1960, "sex": "female"},
+    )
+    assert r.status_code == 200, r.text
+    last_week = monday(_today()) - timedelta(weeks=1)
+    for offset in (1, 3):
+        start = datetime.combine(
+            last_week + timedelta(days=offset), datetime.min.time()
+        )
+        upload_tcx(
+            client,
+            headers,
+            make_tcx(start=start.replace(hour=18, tzinfo=TZ), laps=[(2100, 2.5)]),
+        )
+    return headers
+
+
+def _email(client: TestClient, headers: dict[str, str]) -> str:
+    me = client.get(f"{settings.API_V1_STR}/users/me", headers=headers).json()
+    return str(me["email"])
+
+
+def _detail(client: TestClient, headers: dict[str, str], plan_id: Any) -> Any:
+    r = client.get(f"{API}/{plan_id}", headers=headers, params={"tz": "Europe/Rome"})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_a_partner_joins_and_the_plan_is_rebuilt_for_the_weaker(
+    client: TestClient,
+    athlete: dict[str, str],
+    partner: dict[str, str],
+    fake: FakeAI,
+    db: Session,
+) -> None:
+    owner = _user(db, athlete, client)
+    plan = _seed_plan(db, owner, weeks_before=1, weeks_after=6)
+    mate = _user(db, partner, client)
+    own_plan = _seed_plan(db, mate, weeks_before=1, weeks_after=4)
+    db.commit()
+    email = _email(client, partner)
+    name = email.split("@")[0]
+    url = f"{API}/{plan.id}/partner"
+
+    # Inviting: someone else on the server, one partner at a time
+    r = client.post(url, headers=athlete, json={"email": "nobody@example.com"})
+    assert r.status_code == 404
+    r = client.post(url, headers=athlete, json={"email": _email(client, athlete)})
+    assert r.status_code == 422
+    r = client.post(url, headers=partner, json={"email": email})
+    assert r.status_code == 404  # not their plan
+    r = client.post(url, headers=athlete, json={"email": email})
+    assert r.status_code == 200, r.text
+    assert r.json()["partner"] == {
+        "name": name,
+        "status": "invited",
+        "role": "partner",
+        "done_sessions": 0,
+        "planned_sessions": 0,
+    }
+    assert client.post(url, headers=athlete, json={"email": email}).status_code == 409
+
+    # The invitation, but not the plan, until they accept
+    invites = client.get(f"{API}/invitations", headers=partner).json()
+    assert invites["count"] == 1
+    assert invites["data"][0]["plan_id"] == str(plan.id)
+    assert invites["data"][0]["race_name"] == "Spring Half"
+    assert client.get(f"{API}/{plan.id}", headers=partner).status_code == 404
+    assert client.get(f"{API}/invitations", headers=athlete).json()["count"] == 0
+
+    def joiner(params: dict[str, Any]) -> list[dict[str, Any]]:
+        data = _data(params)
+        assert "running partner just joined" in data["request"]
+        shared = data["shared_plan"]
+        assert sorted(shared["athletes"]) == sorted([name, owner.email.split("@")[0]])
+        # The slower partner sets the paces; the other one is described too
+        assert shared["pace_setter"] == name
+        assert data["athlete"]["name"] == name and "records" in data["partner"]
+        assert set(data["last_week"]) == {name, owner.email.split("@")[0]}
+        # The weakest in every respect: BMI 32.9 and age 67 set the limits,
+        # without saying whose they are
+        guidance = data["guidance"]
+        assert guidance["max_weekly_volume_increase_pct"] == 6
+        assert guidance["cutback_week_every"] == 3
+        why = " ".join(guidance["why"])
+        assert "One partner's BMI is 30 or more" in why
+        assert "32.9" not in why and "Age 6" not in why
+        answer = {
+            "assessment": "Rebuilt for both of you.",
+            "changes": ["Easier weeks."],
+            "weeks": _light_weeks(data, tempo=True),
+        }
+        return stream(json.dumps(answer))
+
+    fake.then(joiner)
+    r = client.post(
+        f"{url}/accept", headers=partner, params={"tz": "Europe/Rome"}, json={}
+    )
+    events = parse_sse(r.text)
+    assert events[-1][0] == "done", events
+    assert REVIEW_SYSTEM_PROMPT.count("Shared plans") == 1
+    assert client.get(f"{API}/invitations", headers=partner).json()["count"] == 0
+
+    # Both see the shared plan; the partner's own plan was archived
+    plans = {p["id"]: p for p in client.get(f"{API}/", headers=partner).json()["data"]}
+    assert plans[str(plan.id)]["role"] == "partner"
+    assert plans[str(plan.id)]["status"] == "active"
+    assert plans[str(own_plan.id)]["status"] == "archived"
+
+    mine = _detail(client, athlete, plan.id)
+    theirs = _detail(client, partner, plan.id)
+    assert mine["role"] == "owner" and theirs["role"] == "partner"
+    # The partner's history starts when they joined: the summaries written
+    # for the owner alone (their body metrics) stay private
+    assert [r["kind"] for r in theirs["history"]] == ["regenerate"]
+    assert [r["kind"] for r in mine["history"]] == ["regenerate", "initial"]
+    assert mine["partner"]["name"] == name and mine["partner"]["status"] == "active"
+    assert theirs["partner"]["role"] == "owner"
+    assert mine["active_revision"]["kind"] == "regenerate"
+    future = [
+        w
+        for wk in mine["weeks"]
+        for w in wk["workouts"]
+        if date.fromisoformat(w["date"]) > _today()
+    ]
+    # No personal heart-rate targets in a shared plan
+    assert future and all(w["target_hr"] is None for w in future)
+    # Each sees their own runs, and only whether the other one ran
+    my_runs = {
+        a["id"] for wk in mine["weeks"] for w in wk["workouts"] for a in w["activities"]
+    }
+    their_runs = {
+        a["id"]
+        for wk in theirs["weeks"]
+        for w in wk["workouts"]
+        for a in w["activities"]
+    }
+    their_runs |= {a["id"] for wk in theirs["weeks"] for a in wk["extra_activities"]}
+    assert not my_runs & their_runs
+    assert all(
+        w["partner_status"] in ("done", "missed", "today", "upcoming")
+        for wk in mine["weeks"]
+        for w in wk["workouts"]
+    )
+    # Tempo paces: written for the slower partner, faster for the owner
+    tempo = next(w for w in future if w["type"] == "tempo")
+    their_tempo = next(
+        w
+        for wk in theirs["weeks"]
+        for w in wk["workouts"]
+        if w["date"] == tempo["date"]
+    )
+    assert their_tempo["target_pace"] == "4:50/km" and theirs["pace_factor"] is None
+    assert mine["pace_factor"] is not None and mine["pace_factor"] < 1
+    assert tempo["target_pace"] != "4:50/km"
+    fit = f"{API}/{plan.id}/workouts/{tempo['date']}/fit"
+    assert (
+        client.get(fit, headers=athlete).content
+        != client.get(fit, headers=partner).content
+    )
+
+    # Only the owner renames, archives or deletes
+    patch = client.patch(f"{API}/{plan.id}", headers=partner, json={"title": "Ours"})
+    assert patch.status_code == 403
+    assert client.delete(f"{API}/{plan.id}", headers=partner).status_code == 403
+
+    # The partner leaves: the plan is the owner's again
+    assert client.delete(url, headers=partner).status_code == 200
+    assert client.get(f"{API}/{plan.id}", headers=partner).status_code == 404
+    assert _detail(client, athlete, plan.id)["partner"] is None
+
+
+def test_declining_an_invitation(
+    client: TestClient, athlete: dict[str, str], partner: dict[str, str], db: Session
+) -> None:
+    plan = _seed_plan(db, _user(db, athlete, client))
+    db.commit()
+    url = f"{API}/{plan.id}/partner"
+    client.post(url, headers=athlete, json={"email": _email(client, partner)})
+    assert client.delete(url, headers=partner).status_code == 200
+    assert client.get(f"{API}/invitations", headers=partner).json()["count"] == 0
+    assert _detail(client, athlete, plan.id)["partner"] is None
+    assert client.delete(url, headers=partner).status_code == 404
+    r = client.post(url + "/accept", headers=partner, json={})
+    assert r.status_code in (404, 503)  # no invitation (or no AI)
+
+
+def test_shared_changes_apply_once_both_partners_accept(
+    client: TestClient,
+    athlete: dict[str, str],
+    partner: dict[str, str],
+    fake: FakeAI,
+    db: Session,
+) -> None:
+    plan = _seed_plan(db, _user(db, athlete, client), weeks_before=1, weeks_after=5)
+    mate = _user(db, partner, client)
+    plan.partner_user_id, plan.partner_status = mate.id, "active"
+    plan.partner_since = plan.start_date
+    db.add(plan)
+    db.commit()
+    name = mate.email.split("@")[0]
+
+    def reviewer(params: dict[str, Any]) -> list[dict[str, Any]]:
+        data = _data(params)
+        assert data["shared_plan"]["note_from"] is not None
+        answer = {
+            "assessment": "Both of you ran well.",
+            "changes": ["Easier Tuesday."],
+            "weeks": _light_weeks(data),
+        }
+        return stream(json.dumps(answer))
+
+    # A weekly review asked by the owner: a proposal for both
+    fake.then(reviewer)
+    r = client.post(
+        f"{API}/{plan.id}/review",
+        headers=athlete,
+        params={"tz": "Europe/Rome"},
+        json={"note": "Tired legs"},
+    )
+    assert parse_sse(r.text)[-1][0] == "done"
+    proposal = _detail(client, athlete, plan.id)["proposal"]
+    rev = f"{API}/{plan.id}/revisions/{proposal['id']}"
+    r = client.post(f"{rev}/accept", headers=athlete, params={"tz": "Europe/Rome"})
+    waiting = r.json()["proposal"]
+    assert waiting["approved_by_me"] and waiting["waiting_for"] == name
+    seen = _detail(client, partner, plan.id)["proposal"]
+    assert seen["approved_by_partner"] and not seen["approved_by_me"]
+    assert seen["waiting_for"] is None
+    r = client.post(f"{rev}/accept", headers=partner, params={"tz": "Europe/Rome"})
+    assert r.json()["proposal"] is None
+    assert r.json()["active_revision"]["kind"] == "review"
+
+    # A rebuild asked by the partner waits for the owner
+    def rebuild(params: dict[str, Any]) -> list[dict[str, Any]]:
+        data = _data(params)
+        assert data["availability"]["run_days"] == ["Monday", "Wednesday", "Saturday"]
+        answer = {
+            "assessment": "Rebuilt on Mon/Wed/Sat.",
+            "changes": ["Moved runs."],
+            "weeks": _light_weeks(data),
+        }
+        return stream(json.dumps(answer))
+
+    fake.then(rebuild)
+    r = client.post(
+        f"{API}/{plan.id}/regenerate",
+        headers=partner,
+        params={"tz": "Europe/Rome"},
+        json={"run_days": [0, 2, 5], "long_run_day": 5, "ambition": "steady"},
+    )
+    assert parse_sse(r.text)[-1][0] == "done"
+    detail = _detail(client, athlete, plan.id)
+    assert detail["run_days"] == [1, 3, 5, 6]  # not yet
+    proposal = detail["proposal"]
+    assert proposal["kind"] == "regenerate" and proposal["approved_by_partner"]
+    r = client.post(
+        f"{API}/{plan.id}/revisions/{proposal['id']}/accept",
+        headers=athlete,
+        params={"tz": "Europe/Rome"},
+    )
+    applied = r.json()
+    assert applied["proposal"] is None
+    assert applied["run_days"] == [0, 2, 5] and applied["ambition"] == "steady"

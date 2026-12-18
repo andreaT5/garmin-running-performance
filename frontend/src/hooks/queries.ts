@@ -119,6 +119,12 @@ export const plansQuery = () =>
     queryFn: async () => (await PlansService.readPlans()).data,
   })
 
+export const planInvitationsQuery = () =>
+  queryOptions({
+    queryKey: ["plans", "invitations"],
+    queryFn: async () => (await PlansService.readInvitations()).data,
+  })
+
 export const planQuery = (id: string) =>
   queryOptions({
     queryKey: ["plans", "plan", id],

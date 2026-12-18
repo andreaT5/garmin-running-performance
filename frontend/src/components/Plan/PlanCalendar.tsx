@@ -3,6 +3,7 @@ import { Check, ChevronDown, Download, Footprints, Star, X } from "lucide-react"
 import { useState } from "react"
 
 import { PlansService, type PlanWeekView, type PlanWorkoutView } from "@/client"
+import { partnerText, usePartnerName } from "@/components/Plan/partner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -131,6 +132,7 @@ function WorkoutCard({
   workout: PlanWorkoutView
   onOpen: () => void
 }) {
+  const partner = partnerText(usePartnerName(), workout.partner_status)
   return (
     <button
       type="button"
@@ -160,6 +162,11 @@ function WorkoutCard({
         {workoutSize(workout)}
         {workout.target_pace ? ` · ${workout.target_pace}` : ""}
       </span>
+      {partner && (
+        <span className="text-muted-foreground" data-testid="partner-status">
+          {partner}
+        </span>
+      )}
     </button>
   )
 }
@@ -173,6 +180,7 @@ export function WorkoutDialog({
   workout: PlanWorkoutView | null
   onClose: () => void
 }) {
+  const partnerName = usePartnerName()
   return (
     <Dialog open={!!workout} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
@@ -201,6 +209,12 @@ export function WorkoutDialog({
                 <>
                   <dt className="text-muted-foreground">Heart rate</dt>
                   <dd>{workout.target_hr}</dd>
+                </>
+              )}
+              {partnerName && workout.partner_status && (
+                <>
+                  <dt className="text-muted-foreground">{partnerName}</dt>
+                  <dd>{STATUS_LABELS[workout.partner_status]}</dd>
                 </>
               )}
             </dl>

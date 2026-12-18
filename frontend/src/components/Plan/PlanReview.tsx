@@ -141,15 +141,18 @@ function ChangeRow({ change }: { change: PlanChange }) {
 /** A review the athlete has not answered yet: assessment, diff, decision. */
 export function ProposalCard({
   proposal,
+  partnerName = null,
   busy,
   onAccept,
   onReject,
 }: {
   proposal: PlanProposal
+  partnerName?: string | null
   busy: boolean
   onAccept: () => void
   onReject: () => void
 }) {
+  const waiting = proposal.approved_by_me && proposal.waiting_for
   return (
     <Card className="border-primary/60" data-testid="plan-proposal">
       <CardHeader>
@@ -189,10 +192,26 @@ export function ProposalCard({
             ))}
           </ul>
         )}
+        {waiting ? (
+          <p className="text-sm" data-testid="proposal-waiting">
+            You accepted these changes. They apply when {proposal.waiting_for}{" "}
+            accepts them too.
+          </p>
+        ) : (
+          proposal.approved_by_partner &&
+          partnerName && (
+            <p className="text-sm" data-testid="proposal-partner-accepted">
+              {partnerName} accepted these changes: they apply when you accept
+              them too.
+            </p>
+          )
+        )}
         <div className="flex flex-wrap gap-2">
-          <LoadingButton loading={busy} onClick={onAccept}>
-            Accept changes
-          </LoadingButton>
+          {!waiting && (
+            <LoadingButton loading={busy} onClick={onAccept}>
+              Accept changes
+            </LoadingButton>
+          )}
           <Button variant="outline" disabled={busy} onClick={onReject}>
             Keep the current plan
           </Button>
