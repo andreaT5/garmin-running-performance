@@ -66,7 +66,7 @@ async function mockCoach(page: Page, opts: { quotaExceeded?: boolean } = {}) {
       return json(route, {
         enabled: true,
         provider: "Mistral AI",
-        model: "mistral-small-2603",
+        model: "mistral-large-4-0",
         daily_limit: 40,
         used_today: threads.length,
       })
@@ -118,7 +118,7 @@ async function mockCoach(page: Page, opts: { quotaExceeded?: boolean } = {}) {
         text,
         status: "ok",
         tools_used: ["get_athlete_snapshot", "get_training_trends"],
-        model: "mistral-small-2603",
+        model: "mistral-large-4-0",
         created_at: now,
       },
     )
@@ -168,7 +168,7 @@ async function mockCoach(page: Page, opts: { quotaExceeded?: boolean } = {}) {
             status: "ok",
             text,
             tools_used: ["get_athlete_snapshot", "get_training_trends"],
-            model: "mistral-small-2603",
+            model: "mistral-large-4-0",
             usage: { input_tokens: 1, output_tokens: 1, cached_tokens: 0 },
           },
         ],

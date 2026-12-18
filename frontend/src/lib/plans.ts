@@ -143,3 +143,41 @@ export function stepLabel(s: PlanStep): string {
   const target = s.target_pace || s.target_hr
   return `${STEP_KINDS[s.kind]} ${size}${target ? ` @ ${target}` : ""}`
 }
+
+export const WORKOUT_LABELS: Record<PlanWorkout["type"], string> = {
+  easy: "Easy",
+  recovery: "Recovery",
+  long: "Long run",
+  tempo: "Tempo",
+  intervals: "Intervals",
+  race: "Race",
+}
+
+/** Calendar blocks: a tint of the workout colour, text stays foreground. */
+export const WORKOUT_BLOCKS: Record<PlanWorkout["type"], string> = {
+  easy: "border-emerald-500/70 bg-emerald-500/15",
+  recovery: "border-sky-400/70 bg-sky-400/15",
+  long: "border-blue-600/80 bg-blue-600/20",
+  tempo: "border-amber-500/80 bg-amber-500/20",
+  intervals: "border-rose-500/80 bg-rose-500/20",
+  race: "border-violet-600/90 bg-violet-600/25",
+}
+
+/** Distance of a workout, estimating time-only ones at 6 min/km. */
+export function workoutKm(w: {
+  distance_km?: number | null
+  duration_min?: number | null
+}): number {
+  return w.distance_km || (w.duration_min ? w.duration_min / 6 : 0)
+}
+
+/** Local ISO date (YYYY-MM-DD) of `d`, or today. */
+export function isoDay(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+
+/** "2026-03-01" + n days, on the local calendar. */
+export function addDays(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number)
+  return isoDay(new Date(y, m - 1, d + days))
+}

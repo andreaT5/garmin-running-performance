@@ -1,5 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
-import { CalendarRange, Flag, Scale, Sparkles } from "lucide-react"
+import {
+  CalendarRange,
+  Flag,
+  Scale,
+  Sparkles,
+  TriangleAlert,
+} from "lucide-react"
 import { type FormEvent, useEffect, useMemo, useState } from "react"
 
 import {
@@ -320,6 +326,15 @@ export function PlanWizard({
               you can run
             </h3>
             <DayPicker value={runDays} onChange={setRunDays} />
+            {runDays.length > 0 && runDays.length < 3 && distanceM > 15000 && (
+              <p
+                className="flex items-start gap-1.5 text-sm text-muted-foreground"
+                data-testid="few-days-warning"
+              >
+                <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+                {`With ${runDays.length === 1 ? "one day" : "two days"} a week the long run carries the whole preparation for a ${distanceM > 30000 ? "marathon" : "half marathon"}. Three days (even one short easy run) make the race much more comfortable.`}
+              </p>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label htmlFor="long-day">Long run on</Label>

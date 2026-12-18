@@ -59,6 +59,7 @@ from app.plans.rules import (
     monday,
     weeks_from_json,
     weeks_to_json,
+    workout_km,
 )
 from app.plans.service import active_revision, next_number, proposal
 from app.services import analytics
@@ -462,6 +463,29 @@ def _previous_km(
     return out
 
 
+def _done_runs(
+    weeks: list[Any], acts: list[Any], tz: tzinfo, today: date, g: Guidance
+) -> list[tuple[date, float]]:
+    """Runs before today, for the single-session rule.
+
+    The recorded runs, and 70% of a planned run on a past day with nothing
+    recorded (as in ``_previous_km``: unrecorded runs should not force the
+    long run back to the start).
+    """
+    runs = [(d, km) for d, km in g.recent_runs if d < g.start_date]
+    recorded = set()
+    for a in acts:
+        day = analytics.local_date(a, tz)
+        if day < today:
+            runs.append((day, (a.distance_m or 0) / 1000))
+            recorded.add(day)
+    for week in weeks:
+        for w in week.workouts:
+            if w.date < today and w.date not in recorded and w.type != "race":
+                runs.append((w.date, 0.7 * workout_km(w, g.easy_speed_mps)))
+    return runs
+
+
 def review_plan(
     *,
     client: Any,
@@ -528,6 +552,7 @@ def review_plan(
         {"role": "user", "content": context.request_text(payload, plan.language)},
     ]
     previous = _previous_km(weeks, acts, tz, current, g)
+    done = _done_runs(weeks, acts, tz, today, g)
     answer = yield from _ask(
         client,
         messages,
@@ -535,7 +560,12 @@ def review_plan(
         schema=REVIEW_SCHEMA,
         draft_type=ReviewDraft,
         check=lambda d: check_weeks(
-            d.weeks, g, first_week=current, previous_km=previous, frozen_before=today
+            d.weeks,
+            g,
+            first_week=current,
+            previous_km=previous,
+            frozen_before=today,
+            done_runs=done,
         ),
         weeks_total=g.weeks - current + 1,
         first_stage="reviewing",

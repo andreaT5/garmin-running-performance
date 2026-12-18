@@ -20,7 +20,9 @@ import {
 } from "@/client"
 import { Markdown } from "@/components/Coach/Markdown"
 import { AiDisabled } from "@/components/Common/AiDisabled"
+import { PlanBlocks } from "@/components/Plan/PlanBlocks"
 import { PlanCalendar } from "@/components/Plan/PlanCalendar"
+import { PlanCheck } from "@/components/Plan/PlanCheck"
 import {
   ProposalCard,
   RegenerateDialog,
@@ -453,13 +455,23 @@ function PlanScreen({
       <Tabs defaultValue="calendar">
         <TabsList>
           <TabsTrigger value="calendar">Calendar</TabsTrigger>
+          <TabsTrigger value="weeks">Weeks</TabsTrigger>
           <TabsTrigger value="approach">Approach</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
         <TabsContent value="calendar" className="pt-2">
+          <PlanBlocks
+            planId={plan.id}
+            weeks={plan.weeks}
+            startDate={plan.start_date}
+            raceDate={plan.race_date}
+          />
+        </TabsContent>
+        <TabsContent value="weeks" className="pt-2">
           <PlanCalendar planId={plan.id} weeks={plan.weeks} />
         </TabsContent>
-        <TabsContent value="approach" className="pt-2">
+        <TabsContent value="approach" className="flex flex-col gap-4 pt-2">
+          <PlanCheck plan={plan} />
           <Card>
             <CardContent className="flex flex-col gap-3">
               <Markdown>{plan.summary}</Markdown>

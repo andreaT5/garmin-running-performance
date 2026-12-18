@@ -34,7 +34,7 @@ def _chunk(delta: dict[str, Any], finish: str | None = None, **extra: Any) -> An
         "id": "cmpl-1",
         "object": "chat.completion.chunk",
         "created": 1,
-        "model": "mistral-small-2603",
+        "model": "mistral-large-4-0",
         "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
         **extra,
     }

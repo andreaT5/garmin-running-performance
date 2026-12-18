@@ -4,7 +4,7 @@
 [![Test Backend](../../actions/workflows/test-backend.yml/badge.svg)](../../actions/workflows/test-backend.yml)
 [![Playwright](../../actions/workflows/playwright.yml/badge.svg)](../../actions/workflows/playwright.yml)
 
-A training-analysis platform for runners. Upload Garmin **TCX** or **FIT** files, or your **whole Garmin account export**, and dig into every session like race-car telemetry: stacked channels on a shared axis, a synced crosshair across charts and map, drag-to-zoom sector analysis, run-vs-run overlays, long-term trends, fitness/fatigue modelling, personal records, race predictions, coaching insights and goals. Optional AI features, an **AI coach** and **adaptive training plans** for a race, run on a low-cost model (Mistral Small 4 by default; any OpenAI-compatible API works).
+A training-analysis platform for runners. Upload Garmin **TCX** or **FIT** files, or your **whole Garmin account export**, and dig into every session like race-car telemetry: stacked channels on a shared axis, a synced crosshair across charts and map, drag-to-zoom sector analysis, run-vs-run overlays, long-term trends, fitness/fatigue modelling, personal records, race predictions, coaching insights and goals. Optional AI features, an **AI coach** and **adaptive training plans** for a race, run on Mistral Large 4 by default (any OpenAI-compatible API works).
 
 Multi-user and multi-tenant: every domain row carries a `tenant_id` and every query is scoped to it.
 
@@ -90,15 +90,17 @@ The two runs are aligned on distance:
 
 - Pick a race (an existing race goal, or a new one: distance, date, target time prefilled from your current prediction), the days of the week you can run, your long-run day and anything the coach should know. Every plan is tied to a race goal.
 - The AI designs a week-by-week calendar from the race, your availability, your last 8 weeks of training, your records and zones, and your **body**: weight and height (BMI), age and sex. Weight and height are required.
-- Deterministic guardrails come first and the model works inside them. They follow common coaching practice:
-  - weekly volume grows by at most 10%, or 8% with BMI ≥ 25 or age ≥ 50, and 6% with BMI ≥ 30 or age ≥ 60;
+- The code, not the model, decides the shape of the plan: every week gets a phase, a volume target and a long-run distance, and the AI fills the weeks with workouts, paces and descriptions. The shape follows coaching practice and the evidence:
+  - the long run starts from your longest recent run and builds evenly to a distance that prepares for the race (about 18 km for a half marathon, 16 km for beginners, 32 km for a marathon), reached two weeks before the taper;
+  - no single run is more than 10% longer than the longest run of the previous 30 days. In [Garmin-RUNSAFE](https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110/) (5,205 runners, BJSM 2025), single sessions above that raised the overuse-injury rate, while week-to-week volume changes did not;
+  - weekly volume grows by at most 10%, or 8% with BMI ≥ 25 or age ≥ 50, and 6% with BMI ≥ 30 or age ≥ 60, up to a peak that fits your running days;
   - a lighter week every 4 weeks, or every 3 with BMI ≥ 30 or age ≥ 50;
-  - a taper sized to the race distance, a cap on the long run, and one or two quality sessions a week (one for beginners or 2-3 running days);
-  - start volume and long run from what you actually ran recently.
-- Every answer is validated: right days, right dates, the race on race day, volume and long-run limits. Problems go back to the model to fix (up to 3 attempts); anything still off is shown as a warning.
+  - a taper of 10-14 days for a half marathon (one lighter week, then the race week), about 3 weeks for a marathon, and one or two quality sessions a week (one for beginners or 2-3 running days).
+- Every answer is validated: right days, right dates, the race on race day, each week's volume and long run against its targets, and the 30-day rule on every run. Problems go back to the model to fix (up to 3 attempts); anything still off is shown as a warning. The model also gets an honest comparison of your target time with your current prediction.
+- The **plan check** (Approach tab) compares the finished plan with usual practice for the race: the longest run, runs per week, taper length, the biggest single-run jump and the biggest week. The wizard warns when fewer than 3 running days are chosen for a half marathon or a marathon.
 - **Weekly review**: once a week is over, the plan page asks for a review, with an optional note ("calf tight", "busy week ahead"). The AI compares what you ran with the plan and proposes changes to the coming weeks. The proposal shows the calendar diff, and nothing changes until you accept it. Missed sessions are not piled back on, and progression is measured from what you really ran.
 - **Change days**: rebuild the rest of the plan around new running days; days already past are kept.
-- The calendar shows each week's phase, planned and actual km, and every session as done, missed, today or upcoming, linked to the run that matched it. Plans are generated in the background: closing the page does not lose them.
+- The **Calendar** tab shows the whole plan at a glance: a row a week grouped by month, a coloured block a workout (taller for longer runs), done and missed sessions, today, and each week's planned and actual km. The **Weeks** tab has the details: phase, focus and every session as done, missed, today or upcoming, linked to the run that matched it. Plans are generated in the background: closing the page does not lose them.
 - The AI coach can read your plan to answer questions about it.
 - **Workouts on your Garmin watch**: every session downloads as a FIT workout file (a week at a time as a zip). Quality sessions keep their structure: warm-up, repeats of work and recovery, cool-down, each with its duration or distance and a pace (or heart-rate) range the watch alerts on. Easy and long runs become one step at the target pace. Connect the watch over USB and copy the `.fit` files into its `GARMIN/NewFiles` folder: they appear in the watch's workouts list (Training › Workouts on most models), named with their date. On a Mac, recent watches need [OpenMTP](https://openmtp.ganeshrvel.com) to browse the watch. Plans made before this feature export quality sessions as warm-up, main set and cool-down ended with the lap button; the weeks a review or a rebuild rewrites get the full structure.
 
@@ -193,7 +195,7 @@ Set these in `.env` (Docker Compose) or as environment variables / secrets of th
 ```bash
 AI_API_KEY=...                      # enables the coach and plans; leave empty to keep them off
 AI_BASE_URL=https://api.mistral.ai/v1   # optional: any OpenAI-compatible endpoint
-AI_MODEL=mistral-small-2603         # optional
+AI_MODEL=mistral-large-4-0          # optional
 AI_REASONING_EFFORT=high            # optional: used for plans; "none" turns it off
 COACH_DAILY_MESSAGES=40             # optional: per-user coach messages per 24 h
 PLAN_DAILY_GENERATIONS=10           # optional: per-user plans and reviews per 24 h
@@ -201,7 +203,7 @@ PLAN_DAILY_GENERATIONS=10           # optional: per-user plans and reviews per 2
 
 The server keeps the key: it never reaches the browser.
 
-**Default model: Mistral Small 4** (`mistral-small-2603`). It costs $0.15 per million input tokens and $0.60 per million output tokens ([pricing](https://mistral.ai/pricing#api-pricing)), has a 256K context, and supports tool calls, strict JSON-schema output and adjustable reasoning, which is everything the app uses. Mistral is an EU company, which suits health data. As a rough guide, one plan (about 10K tokens in, 10-20K out with reasoning) costs 1-2 cents, a weekly review about 1 cent, and a coach message a fraction of a cent.
+**Default model: Mistral Large 4** (`mistral-large-4-0`), Mistral's most capable model. It costs $0.70 per million input tokens and $2.10 per million output tokens ([pricing](https://docs.mistral.ai/inference/pricing)), has a 1M context, and supports tool calls, JSON-schema output and adjustable reasoning, which is everything the app uses. Mistral is an EU company, which suits health data. As a rough guide, one plan (about 10K tokens in, 10-20K out with reasoning) costs about 5 cents, a weekly review 2-3 cents, and a coach message 1-3 cents. For about a quarter of the cost, `mistral-small-2603` (Mistral Small 4) also works.
 
 To set it up:
 

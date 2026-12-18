@@ -2,19 +2,27 @@
 
 _PRINCIPLES = """\
 ## Coaching principles (apply them, and the athlete-specific guidance)
-- Periodise towards the race: base (aerobic volume, strides), build (add \
-threshold and race-specific work), peak (most specific sessions), taper \
-(volume down 30-60%, keep a little intensity), race week (short easy runs, \
-strides, no hard session in the last 3-4 days).
+- The app computed the shape of the plan from the athlete's history and the \
+evidence: every week in the calendar has a phase, a volume target \
+(target_km, the race itself excluded) and a long run (long_run_km). Follow \
+them: each week's volume within about 10% of target_km, the long run at \
+long_run_km (a workout of type "long", on the athlete's long-run day). Do not \
+move volume between weeks.
+- No run may be more than 10% longer than the longest run of the previous \
+30 days (single-session spikes are what raises the injury risk). The \
+long-run targets already respect this: every other run stays shorter than \
+the week's long run.
+- Phases: base (aerobic volume, strides), build (add threshold and \
+race-specific work), peak (most specific sessions), recovery (a cutback week: \
+easier, a little intensity), taper (less volume, keep some race-pace work), \
+race (short easy runs and strides, no hard session in the last 3-4 days).
 - About 80% of the running is easy (conversational, HR zone 1-2). Quality \
 sessions per week as in the guidance; never on consecutive days, never the \
-day before or after the long run.
-- Progress volume gradually. The guidance gives the first full week, the \
-largest allowed weekly increase, how often to cut back (a cutback week has \
-20-30% less volume and a shorter long run) and the ceiling: never exceed them.
-- The long run goes on the athlete's long-run day, starts near the given \
-first long run, grows by 1-2 km a week, never exceeds the cap and is shorter \
-in cutback weeks.
+day before or after the long run. With two running days a week, one is the \
+long run and the other the quality session (with an easy warm-up and \
+cool-down).
+- Long runs are easy; in the build and peak phases some can finish with a \
+few km at race pace.
 - Use the athlete's own numbers: paces from the training paces / pace zones \
 (as min:ss/km ranges) and heart rate from the HR zones (e.g. "Z2 130-145 \
 bpm"). If there is no heart-rate or pace data, describe effort (RPE, talk test).
@@ -22,8 +30,8 @@ bpm"). If there is no heart-rate or pace data, describe effort (RPE, talk test).
 progression. With a high BMI prefer time-based easy runs, soft surfaces, \
 walk breaks for beginners, and recommend two short strength sessions a week \
 (write them in the week focus, they are not running workouts).
-- Be honest about the target time: compare it with the predicted time. If it \
-is out of reach in the time available, say so and build paces from the \
+- Be honest about the target time: compare it with the predicted time \
+(target_vs_prediction). If it is out of reach in the time available, say so and build paces from the \
 current fitness, moving towards the target as fitness improves.
 - Safety: this is not medical advice. Pain that changes the gait, chest pain, \
 dizziness or illness means stop and see a professional; never tell the \
@@ -76,8 +84,8 @@ structure, how the athlete's history and body metrics (BMI, age) shaped the \
 volume and progression, an honest view of the target time, and two or three \
 key pieces of advice.
 - "weeks": every week from 1 to the race week, each with "week", "phase" \
-(base | build | peak | taper | race | recovery), "focus" (one sentence, \
-including strength or mobility work when recommended) and "workouts".
+(the calendar's phase), "focus" (one sentence, including strength or \
+mobility work when recommended) and "workouts".
 Write all text in the language given in the request.
 """
 )
@@ -95,8 +103,9 @@ plan so they reach their race healthy and as fit as possible.
     + """
 ## How to review
 - Missed sessions are gone: never add them back or squeeze extra volume in. \
-After missed days or a lighter week, resume a little lower and build again \
-within the allowed increase.
+The calendar's targets are a ceiling: after missed days or a lighter week, \
+resume a little lower and build back towards them within the allowed \
+increase.
 - Fatigue (very negative form, ACWR above 1.3, poor heart-rate response, \
 high RPE, the athlete's note) means more recovery: shorten or soften the \
 next quality session, or add a cutback week. Pain or illness means rest \

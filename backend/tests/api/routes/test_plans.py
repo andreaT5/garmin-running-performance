@@ -62,12 +62,9 @@ def _workout(day: str, kind: str, km: float) -> dict[str, Any]:
 
 
 def _weeks_for(data: dict[str, Any]) -> list[dict[str, Any]]:
-    """A plan that follows the request: run days, calendar, flat safe volume."""
+    """A plan that follows the request: run days, calendar and week targets."""
     run_days = [DAY_NAMES.index(d) for d in data["availability"]["run_days"]]
     long_day = data["availability"]["long_run_day"]
-    per_week = data["guidance"]["first_full_week_km"]
-    long_km = min(data["guidance"]["first_long_run_km"], per_week / 2)
-    others = max(round((per_week - long_km) / (len(run_days) - 1), 1), 1.0)
     race_km = data["race"]["distance_km"]
     weeks = []
     for entry in data["calendar"]:
@@ -80,21 +77,29 @@ def _weeks_for(data: dict[str, Any]) -> list[dict[str, Any]]:
         race = (
             date.fromisoformat(entry["race_day"][:10]) if "race_day" in entry else None
         )
+        days = [
+            d
+            for d in run_days
+            if start + timedelta(days=d) >= first
+            and not (race and start + timedelta(days=d) >= race)
+        ]
+        long_km = entry["long_run_km"]
+        has_long = long_km is not None and DAY_NAMES.index(long_day) in days
+        others = [d for d in days if not (has_long and DAY_NAMES[d] == long_day)]
+        rest = entry["target_km"] - (long_km if has_long else 0)
+        each = round(rest / len(others), 1) if others else 0
         workouts = []
-        for d in run_days:
-            day = start + timedelta(days=d)
-            if day < first or (race and day >= race):
-                continue
-            if DAY_NAMES[d] == long_day and not race:
+        for d in days:
+            if has_long and DAY_NAMES[d] == long_day:
                 workouts.append(_workout(DAYS[d], "long", long_km))
-            else:
-                workouts.append(_workout(DAYS[d], "easy", 3 if race else others))
+            elif each > 0:
+                workouts.append(_workout(DAYS[d], "easy", each))
         if race:
             workouts.append(_workout(DAYS[race.weekday()], "race", race_km))
         weeks.append(
             {
                 "week": entry["week"],
-                "phase": "race" if race else "base",
+                "phase": entry["phase"],
                 "focus": "Aerobic base; two short strength sessions.",
                 "workouts": workouts,
             }
@@ -430,8 +435,8 @@ def _seed_plan(
                 PlanWorkout(
                     date=start + timedelta(days=6),
                     type="long",
-                    title="Long 12",
-                    distance_km=12,
+                    title="Long 10",
+                    distance_km=10,
                     key=True,
                 )
             )
@@ -485,12 +490,12 @@ def reviewer(params: dict[str, Any]) -> list[dict[str, Any]]:
     weeks = data["remaining_plan"]
     first_long = next(w for wk in weeks for w in wk["workouts"] if w["type"] == "long")
     first_long["distance_km"] -= 2
-    first_long["title"] = "Long 10 (eased)"
+    first_long["title"] = "Long 8 (eased)"
     return stream(
         json.dumps(
             {
                 "assessment": "Tempo missed; long run done. Ease the next long run.",
-                "changes": ["Sunday long run shortened to 10 km."],
+                "changes": ["Sunday long run shortened to 8 km."],
                 "weeks": weeks,
             }
         )
@@ -545,9 +550,9 @@ def test_weekly_review_proposal_accept_and_reject(
     assert (
         proposal["kind"] == "review" and proposal["athlete_note"] == "Calf a bit sore"
     )
-    assert proposal["changes"] == ["Sunday long run shortened to 10 km."]
+    assert proposal["changes"] == ["Sunday long run shortened to 8 km."]
     changed = [c for c in proposal["diff"] if c["kind"] == "changed"]
-    assert len(changed) == 1 and changed[0]["after"]["distance_km"] == 10
+    assert len(changed) == 1 and changed[0]["after"]["distance_km"] == 8
     assert detail["review_due_week"] is None  # reviewed
 
     # A second review is refused while the proposal is open? No: it replaces it.
@@ -566,14 +571,14 @@ def test_weekly_review_proposal_accept_and_reject(
         for w in wk["workouts"]
         if w["type"] == "long" and date.fromisoformat(w["date"]) >= _today()
     ]
-    assert longs[0]["distance_km"] == 10
+    assert longs[0]["distance_km"] == 8
     past = [
         w
         for wk in accepted["weeks"]
         for w in wk["workouts"]
         if date.fromisoformat(w["date"]) < last_monday
     ]
-    assert all(w["title"] in ("Easy 6", "Tempo 7", "Long 12") for w in past)
+    assert all(w["title"] in ("Easy 6", "Tempo 7", "Long 10") for w in past)
     assert [h["status"] for h in accepted["history"]] == ["active", "superseded"]
     r = client.post(f"{url}/revisions/{proposal['id']}/accept", headers=athlete)
     assert r.status_code == 409

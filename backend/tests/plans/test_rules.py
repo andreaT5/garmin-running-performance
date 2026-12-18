@@ -1,7 +1,9 @@
+import itertools
 from datetime import date, timedelta
 
 from app.models import PlanWeek, PlanWorkout
 from app.plans.rules import (
+    DAYS,
     DraftWeek,
     DraftWorkout,
     Guidance,
@@ -40,10 +42,9 @@ def test_guidance_follows_history_and_body_metrics() -> None:
     g = _guidance()
     assert g.weeks == 11 and g.first_monday == date(2027, 1, 4)
     assert g.max_increase_pct == 10 and g.cutback_every == 4
-    assert g.taper_weeks == 2  # half marathon, 10+ weeks
+    assert g.taper_weeks == 1  # half marathon: one taper week, then race week
     assert g.start_week_km == 23.2  # average of the last 4 weeks
-    assert g.start_week_km < g.peak_week_km <= 13 * 4 + 8
-    assert g.start_long_km == 12 and g.long_run_cap_km <= 21
+    assert g.start_long_km == 12 and g.long_run_cap_km == 18  # half: up to 18
     assert g.quality_per_week == 2 and not g.beginner
     assert g.reasons == []
 
@@ -51,6 +52,7 @@ def test_guidance_follows_history_and_body_metrics() -> None:
     assert heavy.bmi == 33.1
     assert heavy.max_increase_pct == 6 and heavy.cutback_every == 3
     assert heavy.peak_week_km < g.peak_week_km
+    assert heavy.long_run_cap_km < g.long_run_cap_km
     assert "BMI 33.1" in heavy.reasons[0] and "strength" in heavy.reasons[0]
 
     overweight = _guidance(weight_kg=85.0)  # BMI 26.8
@@ -60,15 +62,60 @@ def test_guidance_follows_history_and_body_metrics() -> None:
     assert older.age == 62 and older.max_increase_pct == 6 and older.cutback_every == 3
 
     beginner = _guidance(
-        history=History(weekly_km=[], runs_per_week=0, longest_km=0), run_days=[1, 5]
+        history=History(weekly_km=[], runs_per_week=0, longest_km=0),
+        run_days=[1, 5],
+        long_run_day=5,
     )
     assert beginner.beginner and beginner.quality_per_week == 1
     assert beginner.start_week_km == 8.0  # two short runs
+    assert beginner.start_long_km == 5
     assert any("walk breaks" in r for r in beginner.reasons)
+    assert any("2 running day(s)" in r for r in beginner.reasons)
 
     prompt = heavy.as_prompt()
     assert prompt["run_days"] == ["Tuesday", "Thursday", "Saturday", "Sunday"]
     assert prompt["long_run_day"] == "Sunday" and prompt["why"] == heavy.reasons
+    assert prompt["longest_run_last_30_days_km"] == 12
+
+
+def test_targets_shape_the_plan() -> None:
+    g = _guidance()
+    t = g.targets
+    assert [w.index for w in t] == list(range(1, 12))
+    assert [w.phase for w in t] == [
+        "base",
+        "base",
+        "base",
+        "recovery",
+        "build",
+        "build",
+        "build",
+        "recovery",
+        "peak",
+        "taper",
+        "race",
+    ]
+    # Week 1 starts on Thursday: Saturday and Sunday only, with the long run
+    assert t[0].long_km == 12 and t[0].km < g.start_week_km
+    longs = [w.long_km for w in t if w.long_km]
+    # The long run grows to 18 km and never by more than 10% on the last 4 weeks
+    assert max(longs) == 18 and t[8].long_km == 18
+    for i in range(1, len(longs)):
+        assert longs[i] <= max(longs[max(i - 4, 0) : i]) * 1.1
+    assert t[3].cutback and t[3].long_km == 9.5 and t[3].km < t[2].km
+    # Volume grows by at most 10% a week between normal full weeks
+    normal = [w.km for w in t[1:9] if not w.cutback]
+    assert all(b <= a * 1.1 + 1 for a, b in itertools.pairwise(normal))
+    assert t[9].km < t[8].km and t[9].long_km == 11.5  # taper
+    assert t[10].long_km is None and t[10].km <= 3 * 6  # race week: short runs
+
+    marathon = _guidance(race_distance_m=42195, race_date=RACE + timedelta(weeks=6))
+    assert marathon.taper_weeks == 2
+    assert [w.phase for w in marathon.targets[-3:]] == ["taper", "taper", "race"]
+
+    little = _guidance(race_date=THURSDAY + timedelta(days=17))  # 3 weeks
+    assert [w.phase for w in little.targets] == ["build", "taper", "race"]
+    assert little.targets[0].long_km == 12  # no time to build
 
 
 def test_race_categories_and_taper() -> None:
@@ -79,11 +126,14 @@ def test_race_categories_and_taper() -> None:
         "marathon",
     ]
     marathon = _guidance(race_distance_m=42195, race_date=RACE + timedelta(weeks=6))
-    assert marathon.weeks == 17 and marathon.taper_weeks == 3
+    assert marathon.weeks == 17 and marathon.taper_weeks == 2
     assert marathon.long_run_cap_km > _guidance().long_run_cap_km
     short = _guidance(race_date=THURSDAY + timedelta(days=10))
-    assert short.weeks == 2 and short.taper_weeks == 1
+    assert short.weeks == 2 and short.taper_weeks == 0
     assert any("Little time" in r for r in short.reasons)
+    five = _guidance(race_distance_m=5000)
+    assert five.taper_weeks == 0
+    assert five.long_run_cap_km == 12  # keeps the athlete's long run, no more
 
 
 def _week(index: int, *workouts: DraftWorkout, phase: str = "base") -> DraftWeek:
@@ -95,20 +145,24 @@ def _run(day: str, km: float, kind: str = "easy") -> DraftWorkout:
 
 
 def _valid_plan(g: Guidance) -> list[DraftWeek]:
-    weeks = [_week(1, _run("sat", 6), _run("sun", 10, "long"))]
-    for i in range(2, g.weeks):
-        weeks.append(
-            _week(
-                i,
-                _run("tue", 6),
-                _run("thu", 6, "tempo"),
-                _run("sat", 5),
-                _run("sun", 7, "long"),
-            )
-        )
-    weeks.append(
-        _week(g.weeks, _run("tue", 5), _run("sun", 21.1, "race"), phase="race")
-    )
+    """Every week on target: the long run on Sunday, the rest spread evenly."""
+    weeks = []
+    for t in g.targets:
+        start = g.week_monday(t.index)
+        days = [
+            d
+            for d in g.run_days
+            if start + timedelta(days=d) >= g.start_date
+            and start + timedelta(days=d) < g.race_date
+            and d != 6
+        ]
+        rest = t.km - (t.long_km or 0)
+        runs = [_run(DAYS[d], round(rest / len(days), 1)) for d in days]
+        if t.long_km:
+            runs.append(_run("sun", t.long_km, "long"))
+        if t.phase == "race":
+            runs.append(_run("sun", 21.1, "race"))
+        weeks.append(_week(t.index, *runs, phase="base"))
     return weeks
 
 
@@ -118,9 +172,15 @@ def test_a_sound_plan_passes_and_is_laid_on_dates() -> None:
     assert check.issues == []
     first, last = check.weeks[0], check.weeks[-1]
     assert first.start_date == date(2027, 1, 4)
-    assert [w.date for w in first.workouts] == [date(2027, 1, 9), date(2027, 1, 10)]
-    assert first.planned_km == 16
+    assert [w.date for w in first.workouts] == [
+        date(2027, 1, 7),  # the plan starts on Thursday
+        date(2027, 1, 9),
+        date(2027, 1, 10),
+    ]
+    assert first.planned_km == g.targets[0].km
     assert last.workouts[-1].date == RACE and last.workouts[-1].type == "race"
+    # Phases come from the targets, whatever the model wrote
+    assert [w.phase for w in check.weeks] == [t.phase for t in g.targets]
 
 
 def test_problems_are_reported() -> None:
@@ -131,6 +191,8 @@ def test_problems_are_reported() -> None:
     weeks[2].workouts.append(_run("tue", 5))  # second workout on Tuesday
     weeks[3] = _week(4, _run("tue", 20), _run("thu", 20), _run("sun", 25, "long"))
     weeks[4].workouts.append(_run("fri", 4, "race"))
+    weeks[6] = _week(7, _run("tue", 3), _run("sun", 9, "long"))  # far too light
+    weeks[8] = _week(9, _run("tue", 8), _run("thu", 8), _run("sat", 8))  # no long
     del weeks[5]
     weeks[-1] = _week(g.weeks, _run("tue", 5), _run("sun", 10, "race"))
     issues = check_weeks(weeks, g).issues
@@ -139,31 +201,110 @@ def test_problems_are_reported() -> None:
     assert "not one of the athlete's running days" in text
     assert "has 5 runs" in text
     assert "two workouts" in text
-    assert "more than +10%" in text
-    assert "long run is 25 km" in text
+    assert "Week 4 has 65 km; its target is" in text
+    assert "Week 4 long run is 25 km; this week's long run is 9.5 km" in text
+    assert (
+        "20.0 km is more than 10% above the longest run of the previous 30 days"
+        " (13 km); at most 14 km" in text
+    )
     assert "is a race but the race is on" in text
     assert "Weeks missing: 6." in text
+    assert "Week 7 has 12 km; its target is" in text and "add easy running" in text
+    assert "Week 7 long run is 9 km; it should be" in text
+    assert "Week 9 needs a long run (type long) of 18 km." in text
     assert "must be 21.0975 km" in text
+
+
+def test_single_runs_respect_the_last_30_days() -> None:
+    g = _guidance(
+        history=History(
+            weekly_km=[18, 22, 20, 24, 21, 23, 25, 24],
+            runs_per_week=3.5,
+            longest_km=12,
+            recent_runs=[(THURSDAY - timedelta(days=3), 12.0)],
+        )
+    )
+    weeks = _valid_plan(g)
+    weeks[0].workouts[-1] = _run("sun", 13.5, "long")  # 12.5% more than 12 km
+    issues = check_weeks(weeks, g).issues
+    assert any(
+        "13.5 km is more than 10% above the longest run of the previous 30 days"
+        " (12 km); at most 13 km" in i
+        for i in issues
+    )
+    # In a review, the runs actually done count
+    rest = _valid_plan(g)[4:]
+    today = g.week_monday(5)
+    done = [(today - timedelta(days=1), 9.0)]  # a month of short runs only
+    issues = check_weeks(
+        rest,
+        g,
+        first_week=5,
+        previous_km=[24, 24, 20, 24],
+        frozen_before=today,
+        done_runs=done,
+    ).issues
+    assert any("more than 10% above" in i and "(9 km)" in i for i in issues)
 
 
 def test_review_checks_only_the_rest_of_the_plan() -> None:
     g = _guidance()
-    rest = _valid_plan(g)[4:]  # weeks 5..11
+    plan = _valid_plan(g)
+    rest = plan[4:]  # weeks 5..11
     today = g.week_monday(5) + timedelta(days=2)  # Wednesday of week 5
+    done = [
+        (g.week_monday(i) + timedelta(days=6), t.long_km or 0)
+        for i, t in enumerate(g.targets[:4], start=1)
+    ]
+    previous = [t.km for t in g.targets[:4]]
     check = check_weeks(
-        rest, g, first_week=5, previous_km=[16, 24, 24, 24], frozen_before=today
+        rest,
+        g,
+        first_week=5,
+        previous_km=previous,
+        frozen_before=today,
+        done_runs=done,
     )
     assert check.issues == []
     assert all(w.date >= today for w in check.weeks[0].workouts)
-    # Coming back from two light weeks: the jump is flagged
+    # Targets are a ceiling in a review: a lighter week is fine...
+    long5 = g.targets[4].long_km or 0
+    light = [_week(5, _run("thu", 5), _run("sun", long5, "long")), *rest[1:]]
+    assert (
+        check_weeks(
+            light,
+            g,
+            first_week=5,
+            previous_km=previous,
+            frozen_before=today,
+            done_runs=done,
+        ).issues
+        == []
+    )
+    # ...but coming back from two light weeks, the jump is flagged
     jump = [
-        _week(5, _run("thu", 12), _run("sat", 12), _run("sun", 14, "long")),
+        _week(5, _run("thu", 9), _run("sat", 9), _run("sun", 12, "long")),
         *rest[1:],
     ]
     issues = check_weeks(
-        jump, g, first_week=5, previous_km=[24, 10, 8], frozen_before=today
+        jump,
+        g,
+        first_week=5,
+        previous_km=[24, 10, 8],
+        frozen_before=today,
+        done_runs=done,
     ).issues
-    assert any("Week 5 has 38 km after 10 km" in i for i in issues)
+    assert any("Week 5 has 30 km after 10 km" in i for i in issues)
+    # A week that has started is not a base for the next one
+    started = check_weeks(
+        rest,
+        g,
+        first_week=5,
+        previous_km=previous,
+        frozen_before=today,
+        done_runs=done,
+    )
+    assert started.issues == []
 
 
 def _plan_week(start: date, *workouts: tuple[int, str, float]) -> PlanWeek:

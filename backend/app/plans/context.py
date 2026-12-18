@@ -29,7 +29,15 @@ from app.coach.tools import (
 )
 from app.models import Activity, PlanWeek, PlanWorkout, Records
 from app.plans.prompt import language_name
-from app.plans.rules import DAY_NAMES, DAYS, Guidance, History, monday, workout_km
+from app.plans.rules import (
+    DAY_NAMES,
+    DAYS,
+    SESSION_WINDOW_DAYS,
+    Guidance,
+    History,
+    monday,
+    workout_km,
+)
 from app.services import analytics
 from app.services.scope import TenantScope
 from app.services.thresholds import best_vdot
@@ -56,23 +64,29 @@ def activities_between(
 def history_before(
     session: Session, scope: TenantScope, tz: tzinfo, start: date
 ) -> History:
-    """The 8 complete weeks before the week of ``start``."""
+    """The 8 complete weeks before the week of ``start``, and the runs of the
+    30 days before ``start`` (for the single-session rule)."""
     first = monday(start) - timedelta(weeks=8)
-    acts = activities_between(session, scope, tz, first, monday(start) - timedelta(1))
+    acts = activities_between(session, scope, tz, first, start - timedelta(1))
     weekly = [0.0] * 8
-    longest = 0.0
+    recent: list[tuple[date, float]] = []
+    window = start - timedelta(days=SESSION_WINDOW_DAYS)
     for a in acts:
-        index = (analytics.local_date(a, tz) - first).days // 7
+        day = analytics.local_date(a, tz)
         km = (a.distance_m or 0) / 1000
-        weekly[index] += km
-        longest = max(longest, km)
+        if day >= window:
+            recent.append((day, round(km, 2)))
+        if day < monday(start):
+            weekly[(day - first).days // 7] += km
+    acts = [a for a in acts if analytics.local_date(a, tz) < monday(start)]
     # Weeks before the first ever run are not "zero weeks"
     first_run = next((i for i, km in enumerate(weekly) if km > 0), len(weekly))
     weekly = weekly[first_run:]
     return History(
         weekly_km=[round(k, 1) for k in weekly],
         runs_per_week=len(acts) / max(len(weekly), 1) if weekly else 0.0,
-        longest_km=round(longest, 1),
+        longest_km=round(max((km for _, km in recent), default=0.0), 1),
+        recent_runs=recent,
     )
 
 
@@ -140,7 +154,25 @@ def race_block(
         "target_pace": pace(distance_m / target_time_s) if target_time_s else None,
         "predicted_time_now": duration(predicted_s),
         "predicted_pace_now": pace(distance_m / predicted_s) if predicted_s else None,
+        "target_vs_prediction": target_gap(target_time_s, predicted_s),
     }
+
+
+def target_gap(target_s: float | None, predicted_s: float | None) -> str | None:
+    """How far the target time is from what current fitness predicts."""
+    if not target_s or not predicted_s:
+        return None
+    pct = (predicted_s - target_s) / predicted_s * 100
+    if pct <= 0:
+        return "within current fitness"
+    if pct <= 3:
+        return f"{pct:.0f}% faster than now: realistic with good training"
+    if pct <= 7:
+        return f"{pct:.0f}% faster than now: ambitious, needs consistent training"
+    return (
+        f"{pct:.0f}% faster than now: very ambitious; say so and set paces from"
+        " current fitness"
+    )
 
 
 def calendar_block(g: Guidance, first_week: int = 1) -> list[dict[str, Any]]:
@@ -156,6 +188,13 @@ def calendar_block(g: Guidance, first_week: int = 1) -> list[dict[str, Any]]:
             entry["first_day"] = f"{g.start_date} ({DAY_NAMES[g.start_date.weekday()]})"
         if start <= g.race_date <= start + timedelta(days=6):
             entry["race_day"] = f"{g.race_date} ({DAY_NAMES[g.race_date.weekday()]})"
+        target = g.target(index)
+        if target is not None:
+            entry["phase"] = target.phase
+            entry["target_km"] = target.km
+            entry["long_run_km"] = target.long_km
+            if target.cutback:
+                entry["cutback"] = True
         weeks.append(entry)
     return weeks
 

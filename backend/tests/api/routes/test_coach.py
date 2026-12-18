@@ -96,7 +96,7 @@ def test_turn_with_tools_streams_and_persists(
     assert answer == "Your fitness is **building** nicely."
     done = events[-1][1]
     assert done["tools_used"] == ["get_athlete_snapshot"]
-    assert done["model"] == "mistral-small-2603"
+    assert done["model"] == "mistral-large-4-0"
     assert done["usage"] == {
         "input_tokens": 2000,
         "output_tokens": 100,
@@ -272,7 +272,7 @@ def test_provider_quirks(
     for call_id, name in (("a1", "get_goals"), ("a2", "get_records_and_predictions")):
         chunks.append(
             {
-                "model": "mistral-small-2603",
+                "model": "mistral-large-4-0",
                 "choices": [
                     {
                         "index": 0,

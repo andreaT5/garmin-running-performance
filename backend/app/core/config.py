@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     # Small 4. Disabled unless an API key is configured.
     AI_API_KEY: str | None = None
     AI_BASE_URL: str = "https://api.mistral.ai/v1"
-    AI_MODEL: str = "mistral-small-2603"
+    AI_MODEL: str = "mistral-large-4-0"
     # Reasoning effort for plan generation and weekly reviews, passed through as
     # `reasoning_effort` (Mistral: none | low | medium | high). "none" disables it.
     AI_REASONING_EFFORT: str = "high"

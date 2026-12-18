@@ -164,7 +164,7 @@ function WorkoutCard({
   )
 }
 
-function WorkoutDialog({
+export function WorkoutDialog({
   planId,
   workout,
   onClose,

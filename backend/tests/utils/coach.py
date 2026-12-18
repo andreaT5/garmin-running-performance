@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterator
 from types import SimpleNamespace
 from typing import Any
 
-MODEL = "mistral-small-2603"
+MODEL = "mistral-large-4-0"
 
 
 def _chunk(

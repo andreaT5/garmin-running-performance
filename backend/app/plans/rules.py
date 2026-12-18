@@ -5,12 +5,23 @@ has to respect (computed from the athlete's history, body metrics and the
 race), checks what comes back, repairs what can be repaired safely, and lays
 the result out on real dates.
 
-The rules follow mainstream endurance-coaching practice: progressive weekly
-volume with a capped increase, regular cutback weeks, a long run that grows
-gradually and stays a sensible share of the week, a taper sized to the race
-distance, mostly easy running. Heavier and older athletes get a smaller
-weekly increase and more frequent cutback weeks, because impact load and
-recovery time grow with body mass and age.
+The code, not the model, decides the shape of the plan: every week gets a
+phase, a volume target and a long-run distance (``WeekTarget``), and the
+model fills the weeks with workouts. The shape follows endurance-coaching
+practice and the evidence:
+
+- The long run grows towards a distance that prepares for the race (about
+  18 km for a half marathon) and no single run is more than 10% longer than
+  the longest run of the previous 30 days: in Garmin-RUNSAFE (5,205 runners,
+  Frandsen et al., BJSM 2025) larger single-session spikes raised the
+  overuse-injury rate, while week-to-week volume changes did not.
+- Weekly volume grows by a capped percentage with regular cutback weeks, up
+  to a peak that fits the number of running days.
+- A taper of 10-14 days for a half marathon (one lighter week and the race
+  week), longer for a marathon, then a single race week.
+
+Heavier and older athletes get smaller increases and more frequent cutback
+weeks, because impact load and recovery time grow with body mass and age.
 """
 
 from __future__ import annotations
@@ -45,12 +56,59 @@ MIN_WEEKS = 2
 MAX_WEEKS = 32
 RACE_DISTANCE_TOLERANCE = 0.1
 
+Category = Literal["5k", "10k", "half", "marathon"]
+Phase = Literal["base", "build", "peak", "taper", "race", "recovery"]
+
+# Single-session rule (Garmin-RUNSAFE): no run more than 10% longer than the
+# longest run of the previous 30 days. Runs up to MIN_SESSION_KM are always
+# fine: at that distance 10% is less than the noise of a route.
+SESSION_SPIKE = 0.10
+SESSION_WINDOW_DAYS = 30
+MIN_SESSION_KM = 5.0
+# Long run the plan builds towards (a beginner aims a little lower), and the
+# most it goes to for athletes who already run longer.
+PEAK_LONG_KM: dict[Category, float] = {
+    "5k": 10.0,
+    "10k": 14.0,
+    "half": 18.0,
+    "marathon": 32.0,
+}
+BEGINNER_PEAK_LONG_KM: dict[Category, float] = {
+    "5k": 8.0,
+    "10k": 12.0,
+    "half": 16.0,
+    "marathon": 30.0,
+}
+MAX_LONG_KM: dict[Category, float] = {
+    "5k": 14.0,
+    "10k": 18.0,
+    "half": 22.0,
+    "marathon": 35.0,
+}
+# The other runs of a peak week, on average (easy runs and quality sessions)
+OTHER_RUN_KM: dict[Category, float] = {
+    "5k": 6.0,
+    "10k": 8.0,
+    "half": 9.0,
+    "marathon": 12.0,
+}
+EASY_MIN_KM = 4.0  # the shortest run worth planning
+CUTBACK = 0.75  # a cutback week: volume and long run at 75%
+# Taper weeks before the race week, as shares of the peak week and long run
+TAPER_VOLUME = {1: (0.7,), 2: (0.75, 0.6)}
+TAPER_LONG = {1: (0.65,), 2: (0.75, 0.55)}
+RACE_WEEK_SHARE = {"5k": 0.5, "10k": 0.45, "half": 0.35, "marathon": 0.3}
+RACE_WEEK_RUN_KM = 6.0  # longest sensible run in the race week
+# How far a week may stray from its targets before the model is asked to fix it
+VOLUME_TOLERANCE = 0.1
+LONG_TOLERANCE_KM = 1.0
+
 
 def monday(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
-def race_category(distance_m: float) -> Literal["5k", "10k", "half", "marathon"]:
+def race_category(distance_m: float) -> Category:
     km = distance_m / 1000
     if km <= 7:
         return "5k"
@@ -72,7 +130,9 @@ class History:
 
     weekly_km: list[float]  # oldest first, last 8 complete weeks
     runs_per_week: float
-    longest_km: float  # longest run in the last 8 weeks
+    longest_km: float  # longest run in the 30 days before the plan starts
+    # (day, km) of the runs in those 30 days, for the single-session rule
+    recent_runs: list[tuple[date, float]] = field(default_factory=list)
 
     @property
     def recent_avg_km(self) -> float:
@@ -82,6 +142,17 @@ class History:
     @property
     def recent_max_km(self) -> float:
         return max(self.weekly_km, default=0.0)
+
+
+@dataclass
+class WeekTarget:
+    """What one week of the plan has to deliver."""
+
+    index: int
+    phase: Phase
+    km: float  # running volume, the race itself excluded
+    long_km: float | None  # None: no long run this week
+    cutback: bool = False
 
 
 @dataclass
@@ -106,6 +177,9 @@ class Guidance:
     age: int | None = None
     beginner: bool = False
     reasons: list[str] = field(default_factory=list)
+    targets: list[WeekTarget] = field(default_factory=list)
+    recent_runs: list[tuple[date, float]] = field(default_factory=list)
+    longest_recent_km: float = 0.0
 
     @property
     def days_per_week(self) -> int:
@@ -113,6 +187,9 @@ class Guidance:
 
     def week_monday(self, index: int) -> date:
         return self.first_monday + timedelta(weeks=index - 1)
+
+    def target(self, index: int) -> WeekTarget | None:
+        return next((t for t in self.targets if t.index == index), None)
 
     def as_prompt(self) -> dict[str, Any]:
         return {
@@ -124,11 +201,10 @@ class Guidance:
             ),
             "max_weekly_volume_increase_pct": self.max_increase_pct,
             "cutback_week_every": self.cutback_every,
-            "taper_weeks": self.taper_weeks,
-            "first_full_week_km": round(self.start_week_km),
-            "peak_week_km_max": round(self.peak_week_km),
-            "first_long_run_km": round(self.start_long_km, 1),
-            "long_run_max_km": round(self.long_run_cap_km, 1),
+            "taper_weeks_before_race_week": self.taper_weeks,
+            "longest_run_last_30_days_km": round(self.longest_recent_km, 1),
+            "peak_week_km": round(self.peak_week_km),
+            "peak_long_run_km": round(self.long_run_cap_km, 1),
             "quality_sessions_per_week": self.quality_per_week,
             "beginner": self.beginner,
             "why": self.reasons,
@@ -201,31 +277,46 @@ def build_guidance(
             " fine) and keep fast running to strides until the body adapts."
         )
 
-    taper = {"5k": 1, "10k": 1, "half": 1 if weeks < 10 else 2, "marathon": 2}[category]
-    if category == "marathon" and weeks >= 14:
-        taper = 3
-    taper = max(0, min(taper, weeks - 1))
-
-    build_weeks = max(weeks - taper - 1, 0)
-    growth_weeks = build_weeks * (1 - 1 / cutback_every)
-    ceiling = start_km * (1 + max_increase / 100) ** growth_weeks
-    per_day = {"5k": 9.0, "10k": 11.0, "half": 13.0, "marathon": 16.0}[category]
-    useful_peak = per_day * days + (8 if days <= 4 else 0)
-    peak_km = max(min(ceiling, useful_peak), start_km)
+    taper = {"5k": 0, "10k": 1, "half": 1, "marathon": 2 if weeks >= 14 else 1}[
+        category
+    ]
+    taper = max(0, min(taper, weeks - 2))
     if weeks <= 3:
         reasons.append(
             "Little time before the race: keep the current volume, sharpen a"
             " little and arrive rested; there is no time to build fitness."
         )
 
-    long_cap = {"5k": 12.0, "10k": 16.0, "half": 21.0, "marathon": 32.0}[category]
-    # Long run stays a sensible share of the week (bigger share at low volume)
-    share = 0.45 if peak_km < 30 else 0.40 if peak_km < 60 else 0.36
-    if category == "marathon":
-        share += 0.07
-    long_cap = min(long_cap, max(peak_km * share, 6.0))
-    start_long = min(max(history.longest_km, 5.0), long_cap)
+    peak_long = (BEGINNER_PEAK_LONG_KM if beginner else PEAK_LONG_KM)[category]
+    peak_long = min(max(peak_long, history.longest_km), MAX_LONG_KM[category])
+    useful_peak = peak_long + (days - 1) * OTHER_RUN_KM[category]
+    if days < 3 and category in ("half", "marathon"):
+        reasons.append(
+            f"{days} running day(s) a week is little for a"
+            f" {'half marathon' if category == 'half' else 'marathon'}: the"
+            " long run carries the preparation and the other run is the quality"
+            " session. A third easy run makes the race much more comfortable."
+        )
 
+    targets = _targets(
+        start=start,
+        race_date=race_date,
+        weeks=weeks,
+        taper=taper,
+        category=category,
+        run_days=sorted(run_days),
+        long_run_day=long_run_day,
+        start_km=start_km,
+        useful_peak=useful_peak,
+        longest_km=history.longest_km,
+        peak_long=peak_long,
+        increase=max_increase / 100,
+        cutback_every=cutback_every,
+        grow=weeks > 3,
+    )
+    build = [t for t in targets if t.phase not in ("taper", "race")]
+    peak_km = max((t.km for t in build), default=start_km)
+    longs = [t.long_km for t in targets if t.long_km]
     quality = 1 if days <= 3 or beginner else 2
 
     easy = easy_speed_mps or (2.6 if beginner else 2.9)
@@ -242,15 +333,159 @@ def build_guidance(
         taper_weeks=taper,
         start_week_km=round(start_km, 1),
         peak_week_km=round(peak_km, 1),
-        start_long_km=round(start_long, 1),
-        long_run_cap_km=round(long_cap, 1),
+        start_long_km=longs[0] if longs else 0.0,
+        long_run_cap_km=max(longs, default=0.0),
         quality_per_week=quality,
         easy_speed_mps=easy,
         bmi=round(bmi, 1) if bmi else None,
         age=age,
         beginner=beginner,
         reasons=reasons,
+        targets=targets,
+        recent_runs=list(history.recent_runs)
+        or (
+            [(start - timedelta(days=1), history.longest_km)]
+            if history.longest_km
+            else []
+        ),
+        longest_recent_km=history.longest_km,
     )
+
+
+def _floor_half(km: float) -> float:
+    """Round down to 0.5 km: rounding must never break the 10% rule."""
+    return int(km * 2 + 1e-9) / 2
+
+
+def _phase_of(position: int, total: int) -> Phase:
+    """Base, build and peak over the weeks before the taper (40/40/20)."""
+    if total <= 2:
+        return "build"
+    share = position / total
+    return "base" if share <= 0.4 else "build" if share <= 0.8 else "peak"
+
+
+def _targets(
+    *,
+    start: date,
+    race_date: date,
+    weeks: int,
+    taper: int,
+    category: Category,
+    run_days: list[int],
+    long_run_day: int | None,
+    start_km: float,
+    useful_peak: float,
+    longest_km: float,
+    peak_long: float,
+    increase: float,
+    cutback_every: int,
+    grow: bool,
+) -> list[WeekTarget]:
+    """Phase, volume and long run of every week: the plan's skeleton.
+
+    The long run and the volume rise evenly from where the athlete is to the
+    peak, reached two weeks before the taper. The long run starts at the
+    athlete's longest recent run and never grows by more than ``increase``
+    (at most 10%) on the longest of the previous four weeks, so it always
+    respects the single-session rule; volume grows by at most ``increase``
+    a week and is at least the long run plus short easy runs on the other
+    days. Every ``cutback_every``-th week is a cutback week, then come the
+    taper and the race week.
+    """
+    first_monday = monday(start)
+    build_weeks = weeks - taper - 1
+    days = len(run_days)
+    if long_run_day not in run_days:
+        long_run_day = None
+    long_increase = min(increase, SESSION_SPIKE)
+    targets: list[WeekTarget] = []
+
+    def available(index: int) -> list[int]:
+        week_start = first_monday + timedelta(weeks=index - 1)
+        return [d for d in run_days if week_start + timedelta(days=d) >= start]
+
+    cutbacks = {
+        i
+        for i in range(1, build_weeks)
+        if grow and i % cutback_every == 0  # the last build week: the taper follows
+    }
+    first_full = 1 if len(available(1)) == days else 2
+    peak_week = build_weeks - 2 if build_weeks > 4 else build_weeks
+
+    def steps(index: int) -> int:
+        return sum(1 for i in range(first_full + 1, index + 1) if i not in cutbacks)
+
+    total = max(steps(peak_week), 1)
+    first_long = min(
+        max(_floor_half(longest_km), min(MIN_SESSION_KM, peak_long)), peak_long
+    )
+    longs: list[float] = []  # long runs planned so far
+    level: float | None = None  # volume of the last full, normal week
+    for index in range(1, build_weeks + 1):
+        days_left = available(index)
+        partial = len(days_left) < days
+        has_long = bool(days_left) and (
+            long_run_day is None or long_run_day in days_left
+        )
+        cutback = index in cutbacks
+        progress = min(steps(index) / total, 1.0) if grow else 0.0
+        # The longest run of the previous four weeks (the 30-day window)
+        recent = max([*longs[-4:], *([first_long] if len(longs) < 4 else [])])
+        if not longs:
+            long_km = first_long
+        elif cutback:
+            long_km = _floor_half(recent * CUTBACK)
+        else:
+            ideal = first_long + max(peak_long - first_long, 0) * progress
+            allowed = _floor_half(max(recent * (1 + long_increase), MIN_SESSION_KM))
+            long_km = max(min(round(ideal * 2) / 2, allowed), longs[-1])
+        ideal_volume = start_km + max(useful_peak - start_km, 0) * progress
+        if level is None:
+            volume = start_km
+        elif cutback:
+            volume = level * CUTBACK
+        else:
+            volume = max(min(ideal_volume, level * (1 + increase)), level)
+        others = max(len(days_left) - (1 if has_long else 0), 0)
+        week_km = volume * len(days_left) / days if partial else volume
+        week_km = max(week_km, (long_km if has_long else 0) + others * EASY_MIN_KM)
+        if not cutback and not partial:
+            level = week_km
+        if has_long:
+            longs.append(long_km)
+        targets.append(
+            WeekTarget(
+                index=index,
+                phase="recovery" if cutback else _phase_of(index, build_weeks),
+                km=round(week_km),
+                long_km=long_km if has_long else None,
+                cutback=cutback,
+            )
+        )
+
+    peak_km = max((t.km for t in targets), default=start_km)
+    top_long = max(longs, default=first_long)
+    for k in range(taper):
+        long_k = _floor_half(top_long * TAPER_LONG[taper][k])
+        km = max(peak_km * TAPER_VOLUME[taper][k], long_k + (days - 1) * EASY_MIN_KM)
+        targets.append(
+            WeekTarget(
+                index=build_weeks + k + 1,
+                phase="taper",
+                km=round(km),
+                long_km=long_k,
+            )
+        )
+
+    before_race = [d for d in run_days if d < race_date.weekday()]
+    race_week_km = min(
+        peak_km * RACE_WEEK_SHARE[category], len(before_race) * RACE_WEEK_RUN_KM
+    )
+    targets.append(
+        WeekTarget(index=weeks, phase="race", km=round(race_week_km), long_km=None)
+    )
+    return targets
 
 
 # ---------------------------------------------------------------------------
@@ -490,15 +725,20 @@ def check_weeks(
     first_week: int = 1,
     previous_km: Sequence[float] = (),
     frozen_before: date | None = None,
+    done_runs: Sequence[tuple[date, float]] | None = None,
 ) -> Check:
     """Lay ``drafts`` (weeks ``first_week``..``g.weeks``) on dates and check them.
 
-    For a weekly review, ``previous_km`` are the volumes of the weeks before
-    ``first_week`` (for the progression check) and days before
-    ``frozen_before`` are kept from the current plan, so the model's workouts
-    on those days are ignored. Impossible items are dropped; everything
-    questionable is reported in ``issues``.
+    A new plan has to meet each week's targets. For a weekly review the
+    targets are a ceiling (after missed sessions the plan resumes lower),
+    ``previous_km`` are the volumes of the weeks before ``first_week`` (for
+    the progression check), ``done_runs`` the runs before ``frozen_before``
+    (for the single-session rule) and days before ``frozen_before`` are kept
+    from the current plan, so the model's workouts on those days are
+    ignored. Phases always come from the targets. Impossible items are
+    dropped; everything questionable is reported in ``issues``.
     """
+    review = frozen_before is not None
     issues: list[str] = []
     expected = list(range(first_week, g.weeks + 1))
     by_index: dict[int, DraftWeek] = {}
@@ -521,10 +761,10 @@ def check_weeks(
     for index in expected:
         draft = by_index.get(index)
         start = g.week_monday(index)
+        target = g.target(index)
+        phase: Phase = target.phase if target else "base"
         if draft is None:
-            weeks.append(
-                PlanWeek(index=index, start_date=start, phase="base", focus="")
-            )
+            weeks.append(PlanWeek(index=index, start_date=start, phase=phase, focus=""))
             continue
         seen: dict[date, PlanWorkout] = {}
         for w in draft.workouts:
@@ -580,7 +820,7 @@ def check_weeks(
             PlanWeek(
                 index=index,
                 start_date=start,
-                phase=draft.phase,
+                phase=target.phase if target else draft.phase,
                 focus=draft.focus.strip(),
                 planned_km=planned,
                 workouts=workouts,
@@ -588,7 +828,14 @@ def check_weeks(
         )
 
     issues += _check_race(weeks, g)
-    issues += _check_load(weeks, g, list(previous_km))
+    issues += _check_targets(weeks, g, minimums=not review)
+    if frozen_before is not None:
+        issues += _check_progression(
+            weeks, g, list(previous_km), first_week, frozen_before
+        )
+    issues += _check_sessions(
+        weeks, g, g.recent_runs if done_runs is None else done_runs
+    )
     return Check(weeks=weeks, issues=issues, warnings=[])
 
 
@@ -605,42 +852,108 @@ def _check_race(weeks: list[PlanWeek], g: Guidance) -> list[str]:
     return []
 
 
-def _check_load(weeks: list[PlanWeek], g: Guidance, previous: list[float]) -> list[str]:
+def _training_km(week: PlanWeek, g: Guidance) -> float:
+    """The week's planned volume, the race itself excluded."""
+    km = week.planned_km
+    if week.start_date == monday(g.race_date):
+        km -= g.race_distance_m / 1000
+    return round(km, 1)
+
+
+def _check_targets(weeks: list[PlanWeek], g: Guidance, *, minimums: bool) -> list[str]:
+    """Each week's volume and long run against the skeleton."""
     issues: list[str] = []
-    history = list(previous)
-    cap = 1 + g.max_increase_pct / 100
-    race_monday = monday(g.race_date)
     for week in weeks:
-        km = week.planned_km
-        if week.start_date == race_monday:
-            km -= g.race_distance_m / 1000  # the race itself is not training load
-        full_week = week.start_date >= g.start_date
-        if full_week and history:
-            base = max(history[-2:])  # after a cutback week, the week before it
-            allowed = max(base * cap, base + 2.0)
+        t = g.target(week.index)
+        if t is None:
+            continue
+        km = _training_km(week, g)
+        most = t.km * (1 + VOLUME_TOLERANCE) + 1
+        least = t.km * (1 - VOLUME_TOLERANCE) - 1
+        if km > most:
+            issues.append(
+                f"Week {week.index} has {km:g} km; its target is {t.km:g} km"
+                f" (at most {most:.0f})."
+            )
+        elif minimums and km < least:
+            issues.append(
+                f"Week {week.index} has {km:g} km; its target is {t.km:g} km"
+                f" (at least {max(least, 0):.0f}): add easy running."
+            )
+        longs = [w for w in week.workouts if w.type == "long"]
+        longest = max((w.distance_km or 0 for w in longs), default=0.0)
+        if t.long_km is None:
+            continue
+        if longest > t.long_km + LONG_TOLERANCE_KM / 2:
+            issues.append(
+                f"Week {week.index} long run is {longest:g} km; this week's long"
+                f" run is {t.long_km:g} km."
+            )
+        elif minimums and not longs:
+            issues.append(
+                f"Week {week.index} needs a long run (type long) of {t.long_km:g} km."
+            )
+        elif minimums and longest < t.long_km - LONG_TOLERANCE_KM:
+            issues.append(
+                f"Week {week.index} long run is {longest:g} km; it should be"
+                f" {t.long_km:g} km."
+            )
+    return issues
+
+
+def _check_progression(
+    weeks: list[PlanWeek],
+    g: Guidance,
+    previous: list[float],
+    first_week: int,
+    frozen_before: date,
+) -> list[str]:
+    """After missed or light weeks a review resumes gradually.
+
+    ``previous`` are the full weeks before ``first_week``. A week that is
+    only partly in the review (already under way, or the plan's first week)
+    is checked but not used as a base, and the allowed increase compounds
+    over the weeks since the base week.
+    """
+    issues: list[str] = []
+    start = first_week - len(previous)
+    history = [(start + i, km) for i, km in enumerate(previous)]
+    cap = 1 + g.max_increase_pct / 100
+    for week in weeks:
+        km = _training_km(week, g)
+        if history:
+            base_index, base = max(history[-2:], key=lambda h: h[1])
+            allowed = max(base * cap ** (week.index - base_index), base + 2.0)
             if km > allowed + 0.5:
                 issues.append(
                     f"Week {week.index} has {km:.0f} km after {base:.0f} km: more than"
-                    f" +{g.max_increase_pct}% (at most {allowed:.0f} km)."
+                    f" +{g.max_increase_pct}% a week (at most {allowed:.0f} km)."
                 )
-        elif full_week and km > max(g.start_week_km * 1.15, g.start_week_km + 3):
-            issues.append(
-                f"Week {week.index} has {km:.0f} km; the athlete currently runs"
-                f" about {g.start_week_km:.0f} km a week, so start there."
-            )
-        if km > g.peak_week_km * 1.1 + 1:
-            issues.append(
-                f"Week {week.index} has {km:.0f} km; keep every week at or below"
-                f" {g.peak_week_km:.0f} km."
-            )
+        if week.start_date >= max(g.start_date, frozen_before):
+            history.append((week.index, km))
+    return issues
+
+
+def _check_sessions(
+    weeks: list[PlanWeek], g: Guidance, done: Sequence[tuple[date, float]]
+) -> list[str]:
+    """No run more than 10% longer than the longest of the previous 30 days."""
+    issues: list[str] = []
+    runs = sorted(done)
+    for week in weeks:
         for w in week.workouts:
-            if w.type == "long" and (w.distance_km or 0) > g.long_run_cap_km * 1.05:
-                issues.append(
-                    f"Week {week.index} long run is {w.distance_km:g} km; the cap is"
-                    f" {g.long_run_cap_km:g} km."
-                )
-        if full_week:
-            history.append(km)
+            km = workout_km(w, g.easy_speed_mps)
+            if w.type != "race" and km:
+                window = w.date - timedelta(days=SESSION_WINDOW_DAYS)
+                longest = max((k for d, k in runs if window <= d < w.date), default=0.0)
+                allowed = max(longest * (1 + SESSION_SPIKE), MIN_SESSION_KM)
+                if km > allowed + 0.25:
+                    issues.append(
+                        f"{w.date} ({w.title}): {km:.1f} km is more than 10% above"
+                        f" the longest run of the previous 30 days ({longest:g} km);"
+                        f" at most {_floor_half(allowed):g} km."
+                    )
+            runs.append((w.date, km))
     return issues
 
 

@@ -118,7 +118,7 @@ function revision(n: number, kind: string, status: string) {
     warnings: [],
     review_week_start: kind === "review" ? iso(lastMonday) : null,
     athlete_note: null,
-    model: "mistral-small-2603",
+    model: "mistral-large-4-0",
     created_at: new Date(Date.now() - n * DAY).toISOString(),
   }
 }
@@ -199,7 +199,7 @@ async function mockPlans(
       return json(route, {
         enabled: true,
         provider: "Mistral AI",
-        model: "mistral-small-2603",
+        model: "mistral-large-4-0",
         daily_limit: 10,
         used_today: 0,
         running_job: null,
@@ -282,6 +282,12 @@ test("Create a plan: wizard, live progress, calendar", async ({ page }) => {
 
   await page.getByLabel("Race name").fill("City Half")
   await page.getByLabel("Target time").fill("1:55:00")
+  // Two days a week is little for a half marathon: the wizard says so
+  await expect(page.getByTestId("few-days-warning")).toHaveCount(0)
+  await page.getByRole("button", { name: "Thursday" }).click()
+  await expect(page.getByTestId("few-days-warning")).toBeVisible()
+  await page.getByRole("button", { name: "Thursday" }).click()
+  await expect(page.getByTestId("few-days-warning")).toHaveCount(0)
   await page.getByRole("button", { name: "Saturday" }).click()
   await expect(page.getByText("4 days a week")).toBeVisible()
   await page.getByLabel("Weight (kg)").fill("72")
@@ -304,16 +310,21 @@ test("Create a plan: wizard, live progress, calendar", async ({ page }) => {
   await expect(page.getByLabel("Weight")).toHaveValue("72")
 
   await page.goto("/plan")
-  const calendar = page.getByTestId("plan-calendar")
-  const current = calendar.locator("[data-current]")
-  await expect(current.getByText("This week")).toBeVisible()
-  await expect(current.getByText("Long run 14 km")).toBeVisible()
-  // Past weeks fold away
-  await expect(calendar.getByText("Long run 16 km")).toHaveCount(0)
-  await calendar.getByRole("button", { name: "Show 1 past week" }).click()
-  await expect(calendar.getByText("Long run 16 km")).toBeVisible()
-
-  await current.getByText("Tempo 3×8 min").click()
+  // The calendar: every week, a block a workout
+  const blocks = page.getByTestId("plan-blocks")
+  await expect(blocks.locator("[data-current]")).toContainText("Week 2")
+  await expect(
+    blocks.getByRole("button", { name: "Long run 16 km, 16 km, done" }),
+  ).toBeVisible()
+  await expect(
+    blocks.getByRole("button", { name: "Tempo 3×8 min, 8 km, missed" }),
+  ).toBeVisible()
+  await expect(
+    blocks.getByRole("button", { name: /^Race day, 21\.1 km/ }),
+  ).toBeVisible()
+  await expect(blocks.getByTestId("plan-block")).toHaveCount(9)
+  const tempoDay = iso(addDays(thisMonday, 3))
+  await blocks.locator(`[data-date="${tempoDay}"]`).getByRole("button").click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByText("4:55/km")).toBeVisible()
   await expect(dialog.getByText("warm up 10 minutes")).toBeVisible()
@@ -324,7 +335,6 @@ test("Create a plan: wizard, live progress, calendar", async ({ page }) => {
   await expect(steps).toContainText("Run 8 min @ 4:50-5:00/km")
   await expect(steps).toContainText("Recovery 1.5 min")
   await expect(steps).toContainText("Cool-down 800 m")
-  const tempoDay = iso(addDays(thisMonday, 3))
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     dialog.getByRole("button", { name: "Download for Garmin (.fit)" }).click(),
@@ -332,8 +342,25 @@ test("Create a plan: wizard, live progress, calendar", async ({ page }) => {
   expect(download.suggestedFilename()).toBe(`${tempoDay}-tempo.fit`)
   expect(state.downloads).toEqual([tempoDay])
   await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+
+  // The detailed weeks
+  await page.getByRole("tab", { name: "Weeks" }).click()
+  const calendar = page.getByTestId("plan-calendar")
+  const current = calendar.locator("[data-current]")
+  await expect(current.getByText("This week")).toBeVisible()
+  await expect(current.getByText("Long run 14 km")).toBeVisible()
+  // Past weeks fold away
+  await expect(calendar.getByText("Long run 16 km")).toHaveCount(0)
+  await calendar.getByRole("button", { name: "Show 1 past week" }).click()
+  await expect(calendar.getByText("Long run 16 km")).toBeVisible()
 
   await page.getByRole("tab", { name: "Approach" }).click()
+  const check = page.getByTestId("plan-check")
+  await expect(check).toContainText("Longest run: 16 km")
+  await expect(check).toContainText("Runs a week: 3")
+  await expect(check).toContainText("Taper: 14 days")
+  await expect(check.locator("[data-level=warn]")).toHaveCount(0)
   await expect(page.getByText("quality")).toHaveCSS("font-weight", "600")
 })
 
@@ -357,9 +384,8 @@ test("Weekly review: proposal with a diff, accepted", async ({ page }) => {
   await expect(proposal).toHaveCount(0)
   await expect(
     page
-      .getByTestId("plan-calendar")
-      .locator("[data-current]")
-      .getByText("Long run 12 km"),
+      .getByTestId("plan-blocks")
+      .getByRole("button", { name: /^Long run 12 km, 12 km/ }),
   ).toBeVisible()
   await page.getByRole("tab", { name: "History" }).click()
   await expect(

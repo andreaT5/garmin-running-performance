@@ -82,7 +82,7 @@ TEMPLATE: list[Row] = [
     ("SENTRY_DSN", "", "Monitoring (optional)"),
     ("AI_API_KEY", "", "Optional AI coach and training plans (a Mistral key)"),
     ("AI_BASE_URL", "https://api.mistral.ai/v1", ""),
-    ("AI_MODEL", "mistral-small-2603", ""),
+    ("AI_MODEL", "mistral-large-4-0", ""),
     ("AI_REASONING_EFFORT", "high", ""),
     ("COACH_DAILY_MESSAGES", "40", ""),
     ("PLAN_DAILY_GENERATIONS", "10", ""),
