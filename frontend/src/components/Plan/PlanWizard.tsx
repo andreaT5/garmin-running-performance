@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import {
   CalendarRange,
   Flag,
+  Gauge,
   Scale,
   Sparkles,
   TriangleAlert,
@@ -14,6 +15,7 @@ import {
   AthleteService,
   type PlanCreate,
 } from "@/client"
+import { AmbitionPicker } from "@/components/Plan/AmbitionPicker"
 import { DayPicker } from "@/components/Plan/DayPicker"
 import {
   Card,
@@ -35,7 +37,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { goalsQuery, profileQuery, recordsQuery } from "@/hooks/queries"
 import { fmtDate, fmtDuration, parseDuration } from "@/lib/format"
-import { DAYS } from "@/lib/plans"
+import { type Ambition, DAYS } from "@/lib/plans"
 
 const DISTANCES = [
   { value: "5000", label: "5 km" },
@@ -112,6 +114,7 @@ export function PlanWizard({
   const [runDays, setRunDays] = useState<number[]>([1, 3, 6])
   const [longDay, setLongDay] = useState<number | null>(6)
   const [notes, setNotes] = useState("")
+  const [ambition, setAmbition] = useState<Ambition>("balanced")
   const [weight, setWeight] = useState("")
   const [height, setHeight] = useState("")
   const [birthYear, setBirthYear] = useState("")
@@ -161,6 +164,7 @@ export function PlanWizard({
     const body: PlanCreate = {
       run_days: runDays,
       long_run_day: longDay,
+      ambition,
       notes: notes.trim() || null,
       language: navigator.language || "en",
     }
@@ -367,6 +371,20 @@ export function PlanWizard({
                 />
               </div>
             </div>
+          </section>
+
+          <section className="flex flex-col gap-3" aria-labelledby="ambition-h">
+            <h3
+              id="ambition-h"
+              className="flex items-center gap-2 font-semibold"
+            >
+              <Gauge className="size-4 text-muted-foreground" /> How hard
+            </h3>
+            <AmbitionPicker
+              value={ambition}
+              onChange={setAmbition}
+              labelledBy="ambition-h"
+            />
           </section>
 
           <section className="flex flex-col gap-3" aria-labelledby="body-h">

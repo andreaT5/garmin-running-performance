@@ -20,7 +20,7 @@ import uuid
 from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, tzinfo
-from typing import Any
+from typing import Any, cast
 
 from pydantic import BaseModel, ValidationError
 from sqlmodel import Session
@@ -48,6 +48,7 @@ from app.plans.rules import (
     DAY_NAMES,
     PLAN_SCHEMA,
     REVIEW_SCHEMA,
+    Ambition,
     Check,
     Guidance,
     PlanDraft,
@@ -94,6 +95,7 @@ class CreateSpec:
     notes: str | None
     language: str
     start_date: date
+    ambition: Ambition = "balanced"
 
 
 STAGES = {
@@ -256,6 +258,7 @@ def _guidance(
     run_days: list[int],
     long_run_day: int | None,
     records: Any,
+    ambition: Ambition = "balanced",
 ) -> Guidance:
     profile = get_profile(session, scope)
     return build_guidance(
@@ -269,6 +272,7 @@ def _guidance(
         height_cm=profile.height_cm if profile else None,
         birth_year=profile.birth_year if profile else None,
         easy_speed_mps=context.easy_speed(records),
+        ambition=ambition,
     )
 
 
@@ -289,6 +293,7 @@ def _plan_guidance(
         run_days=plan.run_days,
         long_run_day=plan.long_run_day,
         records=records,
+        ambition=cast(Ambition, plan.ambition),
     )
 
 
@@ -328,6 +333,7 @@ def create_plan(
         run_days=spec.run_days,
         long_run_day=spec.long_run_day,
         records=records,
+        ambition=spec.ambition,
     )
     predicted = context.predicted_time(session, scope, tz, spec.race_distance_m)
     payload = {
@@ -395,6 +401,7 @@ def create_plan(
         days_per_week=len(spec.run_days),
         run_days=sorted(spec.run_days),
         long_run_day=spec.long_run_day,
+        ambition=spec.ambition,
         notes=spec.notes,
         language=spec.language,
         summary=answer.draft.summary.strip(),

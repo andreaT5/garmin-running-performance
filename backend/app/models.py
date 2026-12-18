@@ -929,6 +929,10 @@ class PlanWeek(SQLModel):
     workouts: list[PlanWorkout] = []
 
 
+# How hard the plan builds: the athlete's choice (see app.plans.rules)
+PlanAmbition = Literal["steady", "balanced", "ambitious"]
+
+
 class TrainingPlan(SQLModel, table=True):
     __tablename__ = "training_plan"
     __table_args__ = (Index("ix_training_plan_owner_status", "user_id", "status"),)
@@ -954,6 +958,7 @@ class TrainingPlan(SQLModel, table=True):
     days_per_week: int
     run_days: list[int] = Field(sa_column=Column(JSONB, nullable=False))
     long_run_day: int | None = None
+    ambition: str = Field(default="balanced", max_length=16)
     notes: str | None = Field(default=None, max_length=1000)
     language: str = Field(default="en", max_length=16)
     summary: str = ""
@@ -1038,6 +1043,7 @@ class PlanCreate(SQLModel):
     race: RaceIn | None = None
     run_days: list[int] = Field(min_length=2, max_length=7)
     long_run_day: int | None = Field(default=None, ge=0, le=6)
+    ambition: PlanAmbition = "balanced"
     notes: str | None = Field(default=None, max_length=1000)
     language: str = Field(default="en", max_length=16)
 
@@ -1057,6 +1063,7 @@ class PlanCreate(SQLModel):
 class PlanRegenerateIn(SQLModel):
     run_days: list[int] | None = Field(default=None, min_length=2, max_length=7)
     long_run_day: int | None = Field(default=None, ge=0, le=6)
+    ambition: PlanAmbition | None = None
     notes: str | None = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
@@ -1159,6 +1166,7 @@ class PlanDetail(PlanSummary):
     days_per_week: int
     run_days: list[int]
     long_run_day: int | None = None
+    ambition: PlanAmbition = "balanced"
     notes: str | None = None
     language: str
     summary: str

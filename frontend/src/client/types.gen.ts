@@ -1587,6 +1587,10 @@ export type PlanCreate = {
      */
     long_run_day?: number | null;
     /**
+     * Ambition
+     */
+    ambition?: 'steady' | 'balanced' | 'ambitious';
+    /**
      * Notes
      */
     notes?: string | null;
@@ -1652,6 +1656,10 @@ export type PlanDetail = {
      * Long Run Day
      */
     long_run_day?: number | null;
+    /**
+     * Ambition
+     */
+    ambition?: 'steady' | 'balanced' | 'ambitious';
     /**
      * Notes
      */
@@ -1793,6 +1801,10 @@ export type PlanRegenerateIn = {
      * Long Run Day
      */
     long_run_day?: number | null;
+    /**
+     * Ambition
+     */
+    ambition?: 'steady' | 'balanced' | 'ambitious' | null;
     /**
      * Notes
      */

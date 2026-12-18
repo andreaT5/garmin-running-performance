@@ -51,7 +51,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { planQuery, planStatusQuery, plansQuery } from "@/hooks/queries"
 import useCustomToast from "@/hooks/useCustomToast"
 import { fmtDate, fmtDuration, fmtKm, fmtShortDate, TZ } from "@/lib/format"
-import { type PlanProgress, runPlanJob, STAGE_LABELS } from "@/lib/plans"
+import {
+  AMBITIONS,
+  type PlanProgress,
+  runPlanJob,
+  STAGE_LABELS,
+} from "@/lib/plans"
 
 const searchSchema = z.object({ id: z.string().optional() })
 
@@ -364,6 +369,10 @@ function PlanScreen({
             <div className="flex flex-col gap-1">
               <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
                 {plan.title}
+                <Badge variant="secondary" data-testid="plan-ambition">
+                  {AMBITIONS.find((a) => a.value === plan.ambition)?.label ??
+                    "Balanced"}
+                </Badge>
                 {!isActive && <Badge variant="outline">Archived</Badge>}
               </h2>
               <p className="flex items-center gap-1.5 text-sm text-muted-foreground">

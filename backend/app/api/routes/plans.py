@@ -202,6 +202,7 @@ def prepare_create(
         target_time_s=target,
         run_days=sorted(plan_in.run_days),
         long_run_day=plan_in.long_run_day,
+        ambition=plan_in.ambition,
         notes=(plan_in.notes or "").strip() or None,
         language=plan_in.language,
         start_date=today,
@@ -291,6 +292,7 @@ def prepare_regenerate(
             status_code=422, detail="The long-run day must be one of the running days"
         )
     notes = (regen_in.notes or "").strip() or None if "notes" in fields else plan.notes
+    ambition = regen_in.ambition or plan.ambition
     job = _reserve(session, scope, "regenerate", plan.id)
     plan_id = plan.id
 
@@ -298,7 +300,7 @@ def prepare_regenerate(
         p = s.get(TrainingPlan, plan_id)
         assert p is not None
         p.run_days, p.days_per_week = run_days, len(run_days)
-        p.long_run_day, p.notes = long_day, notes
+        p.long_run_day, p.notes, p.ambition = long_day, notes, ambition
         s.add(p)
         return engine.review_plan(
             client=client,

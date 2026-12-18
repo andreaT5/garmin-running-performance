@@ -137,6 +137,7 @@ function makePlan(longKm = 14) {
     created_at: lastMonday.toISOString(),
     days_per_week: 3,
     run_days: [1, 3, 6],
+    ambition: "balanced",
     long_run_day: 6,
     notes: null,
     language: "en",
@@ -293,12 +294,18 @@ test("Create a plan: wizard, live progress, calendar", async ({ page }) => {
   await page.getByLabel("Weight (kg)").fill("72")
   await page.getByLabel("Height (cm)").fill("178")
   await page.getByLabel("Birth year").fill("1990")
+  // How hard: balanced unless the athlete picks another
+  const pace = page.getByRole("radiogroup", { name: "How hard" })
+  await expect(pace.getByRole("radio", { name: /^Balanced/ })).toBeChecked()
+  await pace.getByText("Ambitious", { exact: true }).click()
+  await expect(pace.getByRole("radio", { name: /Ambitious/ })).toBeChecked()
   await page.getByRole("button", { name: "Create my plan" }).click()
 
   await expect(page.getByTestId("plan-screen")).toBeVisible()
   expect(state.created).toMatchObject({
     run_days: [1, 3, 5, 6],
     long_run_day: 6,
+    ambition: "ambitious",
     race: {
       name: "City Half",
       distance_m: 21097.5,
@@ -341,6 +348,13 @@ test("Create a plan: wizard, live progress, calendar", async ({ page }) => {
   ])
   expect(download.suggestedFilename()).toBe(`${tempoDay}-tempo.fit`)
   expect(state.downloads).toEqual([tempoDay])
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+
+  // The pace is shown, and can be changed when rebuilding the plan
+  await expect(page.getByTestId("plan-ambition")).toHaveText("Balanced")
+  await page.getByRole("button", { name: "Change days or pace" }).click()
+  await expect(dialog.getByRole("radio", { name: /^Balanced/ })).toBeChecked()
   await page.keyboard.press("Escape")
   await expect(dialog).toHaveCount(0)
 

@@ -181,3 +181,24 @@ export function addDays(isoDate: string, days: number): string {
   const [y, m, d] = isoDate.split("-").map(Number)
   return isoDay(new Date(y, m - 1, d + days))
 }
+
+export type Ambition = "steady" | "balanced" | "ambitious"
+
+/** How hard the plan builds: shown in the wizard and the rebuild dialog. */
+export const AMBITIONS: { value: Ambition; label: string; hint: string }[] = [
+  {
+    value: "steady",
+    label: "Steady",
+    hint: "Gentle, even progression over the whole plan, after a short base phase.",
+  },
+  {
+    value: "balanced",
+    label: "Balanced",
+    hint: "The long run grows about 1 km a week, to 19 km for a half marathon.",
+  },
+  {
+    value: "ambitious",
+    label: "Ambitious",
+    hint: "The long run grows as fast as the safety rule allows (+10% a run), to 21 km for a half marathon. Bigger weeks, harder sessions.",
+  },
+]

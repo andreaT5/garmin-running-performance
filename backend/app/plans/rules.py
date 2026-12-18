@@ -58,6 +58,7 @@ RACE_DISTANCE_TOLERANCE = 0.1
 
 Category = Literal["5k", "10k", "half", "marathon"]
 Phase = Literal["base", "build", "peak", "taper", "race", "recovery"]
+Ambition = Literal["steady", "balanced", "ambitious"]
 
 # Single-session rule (Garmin-RUNSAFE): no run more than 10% longer than the
 # longest run of the previous 30 days. Runs up to MIN_SESSION_KM are always
@@ -65,13 +66,13 @@ Phase = Literal["base", "build", "peak", "taper", "race", "recovery"]
 SESSION_SPIKE = 0.10
 SESSION_WINDOW_DAYS = 30
 MIN_SESSION_KM = 5.0
-# Long run the plan builds towards (a beginner aims a little lower), and the
-# most it goes to for athletes who already run longer.
-PEAK_LONG_KM: dict[Category, float] = {
-    "5k": 10.0,
-    "10k": 14.0,
-    "half": 18.0,
-    "marathon": 32.0,
+# Long run the plan builds towards, by the athlete's ambition (a beginner
+# aims a little lower whatever the ambition), and the most it goes to for
+# athletes who already run longer.
+PEAK_LONG_KM: dict[Ambition, dict[Category, float]] = {
+    "steady": {"5k": 10.0, "10k": 14.0, "half": 18.0, "marathon": 30.0},
+    "balanced": {"5k": 11.0, "10k": 15.0, "half": 19.0, "marathon": 32.0},
+    "ambitious": {"5k": 12.0, "10k": 16.0, "half": 21.0, "marathon": 34.0},
 }
 BEGINNER_PEAK_LONG_KM: dict[Category, float] = {
     "5k": 8.0,
@@ -92,7 +93,20 @@ OTHER_RUN_KM: dict[Category, float] = {
     "half": 9.0,
     "marathon": 12.0,
 }
+OTHER_RUN_SCALE: dict[Ambition, float] = {
+    "steady": 0.85,
+    "balanced": 1.0,
+    "ambitious": 1.2,
+}
+# Share of the weeks before the peak over which long run and volume rise:
+# all of them (steady), or faster, then held at the peak.
+RAMP: dict[Ambition, float] = {"steady": 1.0, "balanced": 0.7, "ambitious": 0.45}
 EASY_MIN_KM = 4.0  # the shortest run worth planning
+# In build and peak weeks (not for beginners): easy runs of at least 5 km and
+# quality sessions of about 6 km or more, so the volume is spread out
+BUILD_EASY_MIN_KM = 5.0
+BUILD_OTHER_MIN_KM = 5.5
+QUALITY_TYPES = ("tempo", "intervals")
 CUTBACK = 0.75  # a cutback week: volume and long run at 75%
 # Taper weeks before the race week, as shares of the peak week and long run
 TAPER_VOLUME = {1: (0.7,), 2: (0.75, 0.6)}
@@ -154,6 +168,11 @@ class WeekTarget:
     long_km: float | None  # None: no long run this week
     cutback: bool = False
 
+    @property
+    def hard(self) -> bool:
+        """A build or peak week (not a cutback): quality sessions expected."""
+        return self.phase in ("build", "peak") and not self.cutback
+
 
 @dataclass
 class Guidance:
@@ -177,6 +196,8 @@ class Guidance:
     age: int | None = None
     beginner: bool = False
     reasons: list[str] = field(default_factory=list)
+    ambition: Ambition = "balanced"
+    established: bool = False  # running every week lately: no base phase needed
     targets: list[WeekTarget] = field(default_factory=list)
     recent_runs: list[tuple[date, float]] = field(default_factory=list)
     longest_recent_km: float = 0.0
@@ -206,6 +227,7 @@ class Guidance:
             "peak_week_km": round(self.peak_week_km),
             "peak_long_run_km": round(self.long_run_cap_km, 1),
             "quality_sessions_per_week": self.quality_per_week,
+            "ambition": self.ambition,
             "beginner": self.beginner,
             "why": self.reasons,
         }
@@ -229,6 +251,7 @@ def build_guidance(
     height_cm: float | None,
     birth_year: int | None,
     easy_speed_mps: float | None,
+    ambition: Ambition = "balanced",
 ) -> Guidance:
     first_monday = monday(start)
     weeks = (monday(race_date) - first_monday).days // 7 + 1
@@ -276,6 +299,16 @@ def build_guidance(
             "Little recent running: start with short easy runs (walk breaks are"
             " fine) and keep fast running to strides until the body adapts."
         )
+    recent = history.weekly_km[-4:]
+    established = not beginner and len(recent) == 4 and min(recent) > 0
+    base_share = 0.4 if beginner else 0.3
+    if established:
+        base_share = 0.25 if ambition == "steady" else 0.0
+        if not base_share:
+            reasons.append(
+                "Already training every week: no base phase, quality sessions"
+                " start in the first week."
+            )
 
     taper = {"5k": 0, "10k": 1, "half": 1, "marathon": 2 if weeks >= 14 else 1}[
         category
@@ -287,9 +320,25 @@ def build_guidance(
             " little and arrive rested; there is no time to build fitness."
         )
 
-    peak_long = (BEGINNER_PEAK_LONG_KM if beginner else PEAK_LONG_KM)[category]
+    peak_long = (
+        BEGINNER_PEAK_LONG_KM[category]
+        if beginner
+        else PEAK_LONG_KM[ambition][category]
+    )
     peak_long = min(max(peak_long, history.longest_km), MAX_LONG_KM[category])
-    useful_peak = peak_long + (days - 1) * OTHER_RUN_KM[category]
+    other_km = OTHER_RUN_KM[category] * OTHER_RUN_SCALE[ambition]
+    useful_peak = peak_long + (days - 1) * other_km
+    if ambition == "ambitious":
+        reasons.append(
+            "Ambitious plan (the athlete's choice): the long run grows as fast as"
+            f" the 10% rule allows, up to {peak_long:g} km, then holds; weeks are"
+            " bigger and the quality sessions demanding."
+        )
+    elif ambition == "steady":
+        reasons.append(
+            "Steady plan (the athlete's choice): gentle, even progression over the"
+            " whole plan."
+        )
     if days < 3 and category in ("half", "marathon"):
         reasons.append(
             f"{days} running day(s) a week is little for a"
@@ -313,11 +362,21 @@ def build_guidance(
         increase=max_increase / 100,
         cutback_every=cutback_every,
         grow=weeks > 3,
+        ramp=RAMP[ambition],
+        base_share=base_share,
+        other_min=EASY_MIN_KM if beginner else BUILD_OTHER_MIN_KM,
     )
     build = [t for t in targets if t.phase not in ("taper", "race")]
     peak_km = max((t.km for t in build), default=start_km)
     longs = [t.long_km for t in targets if t.long_km]
-    quality = 1 if days <= 3 or beginner else 2
+    if beginner or days <= 2:
+        quality = 1
+    elif days == 3:
+        # Three days: quality, easy, long; ambitious: two quality sessions
+        # and the long run (as in the FIRST three-run programme)
+        quality = 2 if ambition == "ambitious" else 1
+    else:
+        quality = 2
 
     easy = easy_speed_mps or (2.6 if beginner else 2.9)
     return Guidance(
@@ -341,6 +400,8 @@ def build_guidance(
         age=age,
         beginner=beginner,
         reasons=reasons,
+        ambition=ambition,
+        established=established,
         targets=targets,
         recent_runs=list(history.recent_runs)
         or (
@@ -357,12 +418,12 @@ def _floor_half(km: float) -> float:
     return int(km * 2 + 1e-9) / 2
 
 
-def _phase_of(position: int, total: int) -> Phase:
-    """Base, build and peak over the weeks before the taper (40/40/20)."""
+def _phase_of(position: int, total: int, base_share: float) -> Phase:
+    """Base, build and peak over the weeks before the taper (peak: last 20%)."""
     if total <= 2:
         return "build"
     share = position / total
-    return "base" if share <= 0.4 else "build" if share <= 0.8 else "peak"
+    return "base" if share <= base_share else "build" if share <= 0.8 else "peak"
 
 
 def _targets(
@@ -381,11 +442,15 @@ def _targets(
     increase: float,
     cutback_every: int,
     grow: bool,
+    ramp: float = 1.0,
+    base_share: float = 0.4,
+    other_min: float = EASY_MIN_KM,
 ) -> list[WeekTarget]:
     """Phase, volume and long run of every week: the plan's skeleton.
 
     The long run and the volume rise evenly from where the athlete is to the
-    peak, reached two weeks before the taper. The long run starts at the
+    peak over ``ramp`` of the weeks before the peak week (two weeks before the
+    taper), then hold. The long run starts at the
     athlete's longest recent run and never grows by more than ``increase``
     (at most 10%) on the longest of the previous four weeks, so it always
     respects the single-session rule; volume grows by at most ``increase``
@@ -398,7 +463,12 @@ def _targets(
     days = len(run_days)
     if long_run_day not in run_days:
         long_run_day = None
-    long_increase = min(increase, SESSION_SPIKE)
+    # The long run follows the single-session rule (10%); the weekly-volume
+    # limit for BMI or age applies to it only in a steady plan, or for the
+    # athletes with the smallest allowed increase (BMI 30+, age 60+)
+    long_increase = (
+        SESSION_SPIKE if ramp < 1 and increase > 0.06 else min(increase, SESSION_SPIKE)
+    )
     targets: list[WeekTarget] = []
 
     def available(index: int) -> list[int]:
@@ -416,7 +486,7 @@ def _targets(
     def steps(index: int) -> int:
         return sum(1 for i in range(first_full + 1, index + 1) if i not in cutbacks)
 
-    total = max(steps(peak_week), 1)
+    total = max(round(steps(peak_week) * ramp), 1)
     first_long = min(
         max(_floor_half(longest_km), min(MIN_SESSION_KM, peak_long)), peak_long
     )
@@ -447,9 +517,13 @@ def _targets(
             volume = level * CUTBACK
         else:
             volume = max(min(ideal_volume, level * (1 + increase)), level)
+        phase: Phase = (
+            "recovery" if cutback else _phase_of(index, build_weeks, base_share)
+        )
         others = max(len(days_left) - (1 if has_long else 0), 0)
+        shortest = other_min if phase in ("build", "peak") else EASY_MIN_KM
         week_km = volume * len(days_left) / days if partial else volume
-        week_km = max(week_km, (long_km if has_long else 0) + others * EASY_MIN_KM)
+        week_km = max(week_km, (long_km if has_long else 0) + others * shortest)
         if not cutback and not partial:
             level = week_km
         if has_long:
@@ -457,7 +531,7 @@ def _targets(
         targets.append(
             WeekTarget(
                 index=index,
-                phase="recovery" if cutback else _phase_of(index, build_weeks),
+                phase=phase,
                 km=round(week_km),
                 long_km=long_km if has_long else None,
                 cutback=cutback,
@@ -829,6 +903,7 @@ def check_weeks(
 
     issues += _check_race(weeks, g)
     issues += _check_targets(weeks, g, minimums=not review)
+    issues += _check_mix(weeks, g, minimums=not review)
     if frozen_before is not None:
         issues += _check_progression(
             weeks, g, list(previous_km), first_week, frozen_before
@@ -901,6 +976,40 @@ def _check_targets(weeks: list[PlanWeek], g: Guidance, *, minimums: bool) -> lis
     return issues
 
 
+def _check_mix(weeks: list[PlanWeek], g: Guidance, *, minimums: bool) -> list[str]:
+    """Quality sessions where the phase asks for them, easy runs worth running."""
+    issues: list[str] = []
+    for week in weeks:
+        t = g.target(week.index)
+        if t is None or t.phase == "race":
+            continue
+        runs = [w for w in week.workouts if w.type != "race"]
+        quality = [w for w in runs if w.type in QUALITY_TYPES]
+        if len(quality) > g.quality_per_week:
+            issues.append(
+                f"Week {week.index} has {len(quality)} quality sessions; at most"
+                f" {g.quality_per_week} a week."
+            )
+        if not (minimums and t.hard):
+            continue
+        if not quality and len(runs) >= 2:
+            issues.append(
+                f"Week {week.index} is a {t.phase} week: include a quality session"
+                " (tempo or intervals)."
+            )
+        if g.beginner:
+            continue
+        for w in runs:
+            km = workout_km(w, g.easy_speed_mps)
+            if w.type == "easy" and km < BUILD_EASY_MIN_KM - 0.25:
+                issues.append(
+                    f"{w.date} ({w.title}): {km:.1f} km; easy runs in build and"
+                    f" peak weeks are at least {BUILD_EASY_MIN_KM:g} km: take the"
+                    " volume from the quality session."
+                )
+    return issues
+
+
 def _check_progression(
     weeks: list[PlanWeek],
     g: Guidance,
@@ -924,7 +1033,7 @@ def _check_progression(
         if history:
             base_index, base = max(history[-2:], key=lambda h: h[1])
             allowed = max(base * cap ** (week.index - base_index), base + 2.0)
-            if km > allowed + 0.5:
+            if km > allowed + 1.0:  # targets are whole km, runs tenths
                 issues.append(
                     f"Week {week.index} has {km:.0f} km after {base:.0f} km: more than"
                     f" +{g.max_increase_pct}% a week (at most {allowed:.0f} km)."

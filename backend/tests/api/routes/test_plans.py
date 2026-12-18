@@ -88,12 +88,15 @@ def _weeks_for(data: dict[str, Any]) -> list[dict[str, Any]]:
         others = [d for d in days if not (has_long and DAY_NAMES[d] == long_day)]
         rest = entry["target_km"] - (long_km if has_long else 0)
         each = round(rest / len(others), 1) if others else 0
+        # Build and peak weeks open with a quality session
+        hard = entry["phase"] in ("build", "peak") and len(days) >= 2
         workouts = []
         for d in days:
             if has_long and DAY_NAMES[d] == long_day:
                 workouts.append(_workout(DAYS[d], "long", long_km))
             elif each > 0:
-                workouts.append(_workout(DAYS[d], "easy", each))
+                kind = "tempo" if hard and d == others[0] else "easy"
+                workouts.append(_workout(DAYS[d], kind, each))
         if race:
             workouts.append(_workout(DAYS[race.weekday()], "race", race_km))
         weeks.append(
@@ -234,6 +237,8 @@ def test_creation_is_validated_before_anything_runs(
     assert r.status_code == 422
     r = client.post(f"{API}/", headers=headers, json={"run_days": [1, 3]})
     assert r.status_code == 422  # neither a goal nor a race
+    r = client.post(f"{API}/", headers=headers, json={**body, "ambition": "extreme"})
+    assert r.status_code == 422
 
     goal = client.post(
         f"{settings.API_V1_STR}/goals/",
@@ -267,7 +272,9 @@ def test_create_plan_end_to_end(
     client: TestClient, athlete: dict[str, str], fake: FakeAI, db: Session
 ) -> None:
     fake.then(planner)
-    events = _create(client, athlete, notes="Left calf gets tight")
+    events = _create(
+        client, athlete, notes="Left calf gets tight", ambition="ambitious"
+    )
     names = [n for n, _ in events]
     assert names[0] == "start" and names[-1] == "done"
     stages = [d["stage"] for n, d in events if n == "status"]
@@ -295,6 +302,7 @@ def test_create_plan_end_to_end(
         "bmi": 26.5,
     }
     assert data["guidance"]["max_weekly_volume_increase_pct"] == 8
+    assert data["guidance"]["ambition"] == "ambitious"
     assert "BMI 26.5" in data["guidance"]["why"][0]
     assert data["availability"]["athlete_notes"] == "Left calf gets tight"
     assert data["race"]["target_time"] == "1:50:00"
@@ -306,6 +314,7 @@ def test_create_plan_end_to_end(
     ).json()
     assert plan["title"] == "Half marathon plan" and plan["status"] == "active"
     assert plan["language"] == "it-IT" and plan["days_per_week"] == 4
+    assert plan["ambition"] == "ambitious"
     assert len(plan["weeks"]) == 10 and plan["weeks"][0]["is_current"] is True
     workouts = [w for week in plan["weeks"] for w in week["workouts"]]
     assert all(date.fromisoformat(w["date"]) >= _today() for w in workouts)
@@ -607,6 +616,7 @@ def test_regenerate_applies_new_running_days(
         assert data["availability"]["run_days"] == ["Monday", "Wednesday", "Saturday"]
         assert data["availability"]["long_run_day"] == "Saturday"
         assert "changed their availability" in data["request"]
+        assert data["guidance"]["ambition"] == "steady"
         # A plan for the new days that follows the recomputed guidance
         answer = {
             "assessment": "Rebuilt on Mon/Wed/Sat.",
@@ -620,7 +630,7 @@ def test_regenerate_applies_new_running_days(
         f"{API}/{plan.id}/regenerate",
         headers=athlete,
         params={"tz": "Europe/Rome"},
-        json={"run_days": [0, 2, 5], "long_run_day": 5},
+        json={"run_days": [0, 2, 5], "long_run_day": 5, "ambition": "steady"},
     )
     events = parse_sse(r.text)
     assert events[-1][0] == "done", events
@@ -628,6 +638,7 @@ def test_regenerate_applies_new_running_days(
         f"{API}/{plan.id}", headers=athlete, params={"tz": "Europe/Rome"}
     ).json()
     assert detail["run_days"] == [0, 2, 5] and detail["long_run_day"] == 5
+    assert detail["ambition"] == "steady"
     assert detail["proposal"] is None
     assert detail["active_revision"]["kind"] == "regenerate"
     future = [

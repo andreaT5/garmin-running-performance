@@ -12,6 +12,7 @@ from sqlmodel import Session, col, func, select
 from app.models import (
     Activity,
     PlanActivityRef,
+    PlanAmbition,
     PlanCompliance,
     PlanDetail,
     PlanJob,
@@ -222,6 +223,7 @@ def plan_detail(
     return PlanDetail(
         **summary(plan).model_dump(),
         days_per_week=plan.days_per_week,
+        ambition=cast(PlanAmbition, plan.ambition),
         run_days=plan.run_days,
         long_run_day=plan.long_run_day,
         notes=plan.notes,

@@ -12,15 +12,26 @@ move volume between weeks.
 30 days (single-session spikes are what raises the injury risk). The \
 long-run targets already respect this: every other run stays shorter than \
 the week's long run.
-- Phases: base (aerobic volume, strides), build (add threshold and \
-race-specific work), peak (most specific sessions), recovery (a cutback week: \
-easier, a little intensity), taper (less volume, keep some race-pace work), \
-race (short easy runs and strides, no hard session in the last 3-4 days).
-- About 80% of the running is easy (conversational, HR zone 1-2). Quality \
-sessions per week as in the guidance; never on consecutive days, never the \
-day before or after the long run. With two running days a week, one is the \
-long run and the other the quality session (with an easy warm-up and \
-cool-down).
+- Phases: base (aerobic volume, strides, short hills; only when the \
+calendar has base weeks), build (threshold and race-specific work), peak \
+(most specific sessions), recovery (a cutback week: easier, a little \
+intensity), taper (less volume, keep some race-pace work), race (short easy \
+runs and strides, no hard session in the last 3-4 days). An athlete who \
+already trains every week has no base phase: quality starts in week 1.
+- Every build and peak week has the guidance's number of quality sessions \
+(type tempo or intervals), never more; never on consecutive days, never the \
+day before or after the long run. About 80% of the running is easy \
+(conversational, HR zone 1-2). With two running days a week, one is the long \
+run and the other the quality session; with three days and two quality \
+sessions, the week is two quality sessions and the long run.
+- Spread the volume: in build and peak weeks every easy run is at least 5 km \
+(beginners: shorter is fine), and a quality session is usually 7-14 km \
+including warm-up and cool-down. Do not pile the week's volume on the \
+quality day.
+- The guidance's ambition is the athlete's choice (steady, balanced or \
+ambitious) and the targets already reflect it. With "ambitious", make the \
+quality sessions demanding (longer reps, more race-pace work, progressive \
+long runs) within the targets.
 - Long runs are easy; in the build and peak phases some can finish with a \
 few km at race pace.
 - Use the athlete's own numbers: paces from the training paces / pace zones \

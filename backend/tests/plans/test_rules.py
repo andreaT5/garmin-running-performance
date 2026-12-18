@@ -46,7 +46,10 @@ def test_guidance_follows_history_and_body_metrics() -> None:
     assert g.start_week_km == 23.2  # average of the last 4 weeks
     assert g.start_long_km == 12 and g.long_run_cap_km == 18  # half: up to 18
     assert g.quality_per_week == 2 and not g.beginner
-    assert g.reasons == []
+    assert g.reasons == [
+        "Already training every week: no base phase, quality sessions start in"
+        " the first week."
+    ]
 
     heavy = _guidance(weight_kg=105.0, height_cm=178.0)  # BMI 33
     assert heavy.bmi == 33.1
@@ -82,10 +85,12 @@ def test_targets_shape_the_plan() -> None:
     g = _guidance()
     t = g.targets
     assert [w.index for w in t] == list(range(1, 12))
+    # Running every week already: no base phase, quality from week 1
+    assert g.established
     assert [w.phase for w in t] == [
-        "base",
-        "base",
-        "base",
+        "build",
+        "build",
+        "build",
         "recovery",
         "build",
         "build",
@@ -118,6 +123,51 @@ def test_targets_shape_the_plan() -> None:
     assert little.targets[0].long_km == 12  # no time to build
 
 
+def test_ambition_changes_the_pace_not_the_safety_rules() -> None:
+    history = History(
+        weekly_km=[12, 16, 12, 18, 15, 18, 14, 17],
+        runs_per_week=2.3,
+        longest_km=11.6,
+        recent_runs=[(THURSDAY - timedelta(days=5), 11.6)],
+    )
+    args: dict[str, object] = {
+        "race_date": THURSDAY + timedelta(weeks=20, days=3),  # 21 weeks
+        "run_days": [0, 2, 5],
+        "long_run_day": 5,
+        "history": history,
+        "weight_kg": 70.0,
+        "height_cm": 160.0,  # BMI 27.3: weekly volume +8% at most
+    }
+    steady = _guidance(**args, ambition="steady")
+    balanced = _guidance(**args)
+    ambitious = _guidance(**args, ambition="ambitious")
+    assert balanced.ambition == "balanced" and balanced.max_increase_pct == 8
+
+    def first_week_at(g: Guidance, km: float) -> int:
+        return next(t.index for t in g.targets if (t.long_km or 0) >= km)
+
+    # Steady keeps a short base; the others start with build weeks
+    assert [t.phase for t in steady.targets[:2]] == ["base", "base"]
+    assert balanced.targets[0].phase == ambitious.targets[0].phase == "build"
+    assert any("no base phase" in r for r in balanced.reasons)
+    # Peaks and pace
+    assert (steady.long_run_cap_km, balanced.long_run_cap_km) == (18, 19)
+    assert ambitious.long_run_cap_km == 21
+    assert steady.peak_week_km < balanced.peak_week_km < ambitious.peak_week_km
+    assert first_week_at(ambitious, 18) < first_week_at(balanced, 18)
+    assert first_week_at(balanced, 18) < first_week_at(steady, 18)
+    assert first_week_at(ambitious, 18) <= 10
+    assert any("Ambitious plan" in r for r in ambitious.reasons)
+    # Three days: ambitious means two quality sessions and the long run
+    assert (balanced.quality_per_week, ambitious.quality_per_week) == (1, 2)
+    # Whatever the ambition, no long run beyond +10% of the previous four weeks
+    for g in (steady, balanced, ambitious):
+        longs = [t.long_km for t in g.targets if t.long_km]
+        for i in range(1, len(longs)):
+            assert longs[i] <= max([11.6, *longs[max(i - 4, 0) : i]]) * 1.1
+        assert check_weeks(_valid_plan(g), g).issues == []
+
+
 def test_race_categories_and_taper() -> None:
     assert [race_category(d) for d in (5000, 10000, 21097.5, 42195)] == [
         "5k",
@@ -145,7 +195,9 @@ def _run(day: str, km: float, kind: str = "easy") -> DraftWorkout:
 
 
 def _valid_plan(g: Guidance) -> list[DraftWeek]:
-    """Every week on target: the long run on Sunday, the rest spread evenly."""
+    """Every week on target: the long run on the long-run day, the rest spread
+    evenly, the first of them a tempo run in build and peak weeks."""
+    long_day = g.long_run_day if g.long_run_day is not None else 6
     weeks = []
     for t in g.targets:
         start = g.week_monday(t.index)
@@ -154,12 +206,17 @@ def _valid_plan(g: Guidance) -> list[DraftWeek]:
             for d in g.run_days
             if start + timedelta(days=d) >= g.start_date
             and start + timedelta(days=d) < g.race_date
-            and d != 6
+            and d != long_day
         ]
         rest = t.km - (t.long_km or 0)
-        runs = [_run(DAYS[d], round(rest / len(days), 1)) for d in days]
+        runs = [
+            _run(DAYS[d], round(rest / len(days), 1), "tempo" if i == 0 else "easy")
+            if t.hard
+            else _run(DAYS[d], round(rest / len(days), 1))
+            for i, d in enumerate(days)
+        ]
         if t.long_km:
-            runs.append(_run("sun", t.long_km, "long"))
+            runs.append(_run(DAYS[long_day], t.long_km, "long"))
         if t.phase == "race":
             runs.append(_run("sun", 21.1, "race"))
         weeks.append(_week(t.index, *runs, phase="base"))
@@ -211,8 +268,37 @@ def test_problems_are_reported() -> None:
     assert "Weeks missing: 6." in text
     assert "Week 7 has 12 km; its target is" in text and "add easy running" in text
     assert "Week 7 long run is 9 km; it should be" in text
+    assert "Week 7 is a build week: include a quality session" in text
     assert "Week 9 needs a long run (type long) of 18 km." in text
     assert "must be 21.0975 km" in text
+
+
+def test_quality_sessions_and_easy_runs() -> None:
+    g = _guidance()  # balanced, 4 days: two quality sessions at most
+    weeks = _valid_plan(g)
+    # Week 2 (build): all easy, one of them short
+    weeks[1] = _week(
+        2,
+        _run("tue", 12),
+        _run("thu", 12),
+        _run("sat", 3),
+        _run("sun", 12, "long"),
+    )
+    # Week 3: three quality sessions
+    weeks[2] = _week(
+        3,
+        _run("tue", 6, "intervals"),
+        _run("thu", 6, "tempo"),
+        _run("sat", 6, "tempo"),
+        _run("sun", 13, "long"),
+    )
+    issues = check_weeks(weeks, g).issues
+    text = "\n".join(issues)
+    assert "Week 2 is a build week: include a quality session" in text
+    assert "3.0 km; easy runs in build and peak weeks are at least 5 km" in text
+    assert "Week 3 has 3 quality sessions; at most 2 a week." in text
+    # Recovery, taper and race weeks need no quality session
+    assert not any(f"Week {i} is a" in t for t in issues for i in (4, 8, 10, 11))
 
 
 def test_single_runs_respect_the_last_30_days() -> None:

@@ -11,6 +11,7 @@ import { useState } from "react"
 
 import type { PlanChange, PlanDetail, PlanProposal } from "@/client"
 import { Markdown } from "@/components/Coach/Markdown"
+import { AmbitionPicker } from "@/components/Plan/AmbitionPicker"
 import { DayPicker } from "@/components/Plan/DayPicker"
 import { Button } from "@/components/ui/button"
 import {
@@ -40,7 +41,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { fmtShortDate } from "@/lib/format"
-import { DAYS, workoutSize } from "@/lib/plans"
+import { type Ambition, DAYS, workoutSize } from "@/lib/plans"
 
 /** Ask for the weekly review, with an optional note on how it went. */
 export function ReviewPrompt({
@@ -212,6 +213,7 @@ export function RegenerateDialog({
   onRegenerate: (body: {
     run_days: number[]
     long_run_day: number | null
+    ambition: Ambition
     notes: string | null
   }) => void
 }) {
@@ -221,6 +223,9 @@ export function RegenerateDialog({
     plan.long_run_day ?? null,
   )
   const [notes, setNotes] = useState(plan.notes ?? "")
+  const [ambition, setAmbition] = useState<Ambition>(
+    plan.ambition ?? "balanced",
+  )
   const long = longDay !== null && days.includes(longDay) ? longDay : null
   return (
     <Dialog
@@ -231,12 +236,13 @@ export function RegenerateDialog({
           setDays(plan.run_days)
           setLongDay(plan.long_run_day ?? null)
           setNotes(plan.notes ?? "")
+          setAmbition(plan.ambition ?? "balanced")
         }
       }}
     >
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" disabled={disabled}>
-          <RefreshCw className="size-4" /> Change days
+          <RefreshCw className="size-4" /> Change days or pace
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
@@ -244,7 +250,7 @@ export function RegenerateDialog({
           <DialogTitle>Rebuild the rest of the plan</DialogTitle>
           <DialogDescription>
             Days already past stay as they are; the coming weeks are rebuilt
-            around your new availability, keeping the same race.
+            around your new availability and pace, keeping the same race.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
@@ -268,6 +274,14 @@ export function RegenerateDialog({
             </Select>
           </div>
           <div className="grid gap-1.5">
+            <Label id="regen-ambition">How hard</Label>
+            <AmbitionPicker
+              value={ambition}
+              onChange={setAmbition}
+              labelledBy="regen-ambition"
+            />
+          </div>
+          <div className="grid gap-1.5">
             <Label htmlFor="regen-notes">Notes for the coach</Label>
             <Textarea
               id="regen-notes"
@@ -288,6 +302,7 @@ export function RegenerateDialog({
               onRegenerate({
                 run_days: days,
                 long_run_day: long,
+                ambition,
                 notes: notes.trim() || null,
               })
             }}
